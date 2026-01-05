@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "924254709394",
+    "project_id": "pbos-mobile",
+    "storage_bucket": "pbos-mobile.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:924254709394:android:3c79913da1663994db284b",
+        "android_client_info": {
+          "package_name": "com.example.pbos_mobile"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCgGxwOVIY78xQ_j0MUsrW7EOk3rz-G6t8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
