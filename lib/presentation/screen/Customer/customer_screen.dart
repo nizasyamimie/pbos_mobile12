@@ -1,0 +1,142 @@
+// lib/presentation/screen/customer_screen.dart
+import 'package:flutter/material.dart';
+import '../../../services/auth_service.dart';
+import '../../../services/firestore_service.dart';
+import '../../../home/widgets/bottom_nav_bar.dart'; // Import BottomNavBar
+import '../../../services/weather_screen.dart';
+import '../../../services/flight_screen.dart';
+
+class CustomerScreen extends StatefulWidget {
+  const CustomerScreen({super.key});
+  
+  @override
+  _CustomerScreenState createState() => _CustomerScreenState();
+}
+
+class _CustomerScreenState extends State<CustomerScreen>
+    with SingleTickerProviderStateMixin {
+  final AuthService _authService = AuthService();
+  final FirestoreService _firestoreService = FirestoreService();
+  late TabController _tabController;
+  Map<String, dynamic>? _userProfile;
+  int _selectedBottomNavIndex = 0;
+  
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: 2, vsync: this);
+    _loadUserProfile();
+  }
+  
+  Future<void> _loadUserProfile() async {
+    final user = _authService.currentUser;
+    if (user != null) {
+      final profile = await _firestoreService.getUserProfile(user.uid);
+      if (mounted) {
+        setState(() {
+          _userProfile = profile;
+        });
+      }
+    }
+  }
+  
+  Future<void> _handleLogout() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Logout'),
+        content: const Text('Are you sure you want to logout?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Logout'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm == true) {
+      await _authService.logout();
+      if (!mounted) return;
+      Navigator.of(context).pushReplacementNamed('/');
+    }
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
+
+  void _onBottomNavTapped(int index) {
+    if (index == 2) { // Profile tab
+      // Open drawer for profile
+      Scaffold.of(context).openDrawer();
+    } else {
+      setState(() {
+        _selectedBottomNavIndex = index;
+        _tabController.animateTo(index);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final user = _authService.currentUser;
+    
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          _tabController.index == 0 ? 'Weather' : 'My Flights',
+        ),
+        backgroundColor: _tabController.index == 0 
+            ? Colors.blue[900] 
+            : Colors.green[800],
+        bottom: TabBar(
+          controller: _tabController,
+          tabs: const [
+            Tab(
+              icon: Icon(Icons.cloud),
+              text: 'Weather',
+            ),
+            Tab(
+              icon: Icon(Icons.flight_takeoff),
+              text: 'Flights',
+            ),
+          ],
+          indicatorColor: Colors.white,
+          labelColor: Colors.white,
+          unselectedLabelColor: Colors.white70,
+          onTap: (index) {
+            setState(() {
+              _selectedBottomNavIndex = index;
+            });
+          },
+        ),
+      ),
+      drawer: Drawer(
+        child: ListView(
+          padding: EdgeInsets.zero,
+          children: [
+            // ... same drawer content ...
+          ],
+        ),
+      ),
+      body: TabBarView(
+        controller: _tabController,
+        children: const [
+          WeatherScreen(),
+          FlightsScreen(),
+        ],
+      ),
+      bottomNavigationBar: BottomNavBar(
+        selectedIndex: _selectedBottomNavIndex,
+        onItemTapped: _onBottomNavTapped,
+      ),
+    );
+  }
+}

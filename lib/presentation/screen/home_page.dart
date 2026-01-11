@@ -9,6 +9,8 @@ import '../../home/widgets/flight_card.dart';
 import '../../home/widgets/bottom_nav_bar.dart';
 import '../../home/models/weather_model.dart';
 import '../../home/models/flight_model.dart';
+import '../../services/auth_service.dart';
+import '../../services/firestore_service.dart';
 import 'paragliding_schedule.dart';
 
 class HomePage extends StatefulWidget {
@@ -21,16 +23,32 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   final WeatherService _weatherService = WeatherService();
   final FlightService _flightService = FlightService();
+  final AuthService _authService = AuthService();
+  final FirestoreService _firestoreService = FirestoreService();
   
   bool _isLoading = true;
   String _error = '';
   WeatherData? _weatherData;  // FIXED: Added type
   List<Flight> _flights = []; // FIXED: Added type
+  Map<String, dynamic>? _userProfile;
   
   @override
   void initState() {
     super.initState();
     _loadData();
+    _loadUserProfile();
+  }
+
+  Future<void> _loadUserProfile() async {
+    final user = _authService.currentUser;
+    if (user != null) {
+      final profile = await _firestoreService.getUserProfile(user.uid);
+      if (mounted) {
+        setState(() {
+          _userProfile = profile;
+        });
+      }
+    }
   }
   
   Future<void> _loadData() async {
@@ -58,8 +76,36 @@ class _HomePageState extends State<HomePage> {
     }
   }
   
+  Future<void> _handleLogout() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Logout'),
+        content: const Text('Are you sure you want to logout?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Logout'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm == true) {
+      await _authService.logout();
+      if (!mounted) return;
+      Navigator.of(context).pushReplacementNamed('/');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final user = _authService.currentUser;
+    
     return Scaffold(
       appBar: AppBar(
         title: const Text('Paragliding Weather'),
@@ -70,6 +116,59 @@ class _HomePageState extends State<HomePage> {
             onPressed: _loadData,
           ),
         ],
+      ),
+      drawer: Drawer(
+        child: ListView(
+          padding: EdgeInsets.zero,
+          children: [
+            UserAccountsDrawerHeader(
+              accountName: Text(
+                _userProfile?['name'] ?? user?.displayName ?? 'User',
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+              accountEmail: Text(
+                user?.email ?? 'No email',
+                style: const TextStyle(fontSize: 14),
+              ),
+              currentAccountPicture: CircleAvatar(
+                backgroundColor: Colors.white,
+                child: Text(
+                  (_userProfile?['name'] ?? user?.email ?? 'U')[0].toUpperCase(),
+                  style: TextStyle(
+                    fontSize: 32,
+                    color: Colors.blue[900],
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              decoration: BoxDecoration(
+                color: Colors.blue[900],
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.person),
+              title: const Text('Profile'),
+              onTap: () {
+                Navigator.pop(context);
+                // TODO: Navigate to profile screen if needed
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.settings),
+              title: const Text('Settings'),
+              onTap: () {
+                Navigator.pop(context);
+                // TODO: Navigate to settings screen if needed
+              },
+            ),
+            const Divider(),
+            ListTile(
+              leading: const Icon(Icons.logout, color: Colors.red),
+              title: const Text('Logout', style: TextStyle(color: Colors.red)),
+              onTap: _handleLogout,
+            ),
+          ],
+        ),
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())

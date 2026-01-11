@@ -16,6 +16,9 @@ class FirestoreService {
         'name': name,
         'email': email,
         'phone': phone, // Save phone to database
+        'role': 'customer', // Default role
+        'isActive': true,
+        'isEmailVerified': false,
         'createdAt': FieldValue.serverTimestamp(),
         'updatedAt': FieldValue.serverTimestamp(),
       });

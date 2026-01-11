@@ -57,9 +57,18 @@ class _SignupScreenState extends State<SignupScreen> {
 
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Signup successful')),
+        const SnackBar(
+          content: Text('Signup successful! Welcome to the app.'),
+          backgroundColor: Colors.green,
+        ),
       );
-      Navigator.of(context).pop();
+      
+      // ✅ FIXED: REMOVED the problematic navigation
+      // Navigator.of(context).pushReplacementNamed('/verify-email'); // ❌ REMOVE THIS LINE
+      
+      // ✅ Let main.dart handle routing automatically
+      // The authStateChanges() listener will route to correct screen
+      
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

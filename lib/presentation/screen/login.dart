@@ -39,11 +39,20 @@ class _LoginScreenState extends State<LoginScreen> {
       if (user == null) throw Exception('Login failed');
 
       if (!mounted) return;
+      
+      // REMOVED: All role-based navigation logic
+      // The main.dart authStateChanges() listener will handle routing automatically
+      
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Login successful')),
       );
-      // Navigate to home (you can replace this with your actual home screen)
-      Navigator.of(context).pushReplacementNamed('/home');
+      
+      // NO NAVIGATION HERE - Let main.dart handle it automatically
+      // The authStateChanges() listener will:
+      // 1. Detect user is logged in
+      // 2. Call RouteService.getInitialRoute()
+      // 3. Route to the correct screen based on role
+      
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
