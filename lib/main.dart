@@ -19,7 +19,7 @@ void main() async {
     options: DefaultFirebaseOptions.currentPlatform,
   );
   
-  print('✅ Firebase initialized');
+  print(' Firebase initialized');
   runApp(const MyApp());
 }
 
@@ -37,29 +37,29 @@ class _MyAppState extends State<MyApp> {
   @override
   void initState() {
     super.initState();
-    print('🔄 MyApp: initState called');
+    print(' MyApp: initState called');
     _determineInitialRoute();
     
     // Listen to auth state changes
     FirebaseAuth.instance.authStateChanges().listen((user) {
-      print('🔄 MyApp: Auth state changed. User = ${user?.email}');
+      print('MyApp: Auth state changed. User = ${user?.email}');
       if (user == null) {
-        print('🔄 MyApp: User logged out → setting route to "/"');
+        print(' MyApp: User logged out → setting route to "/"');
         setState(() => _initialRoute = '/');
       } else {
-        print('🔄 MyApp: User logged in → determining route');
+        print('MyApp: User logged in → determining route');
         _determineInitialRoute();
       }
     });
   }
 
   Future<void> _determineInitialRoute() async {
-    print('🔄 MyApp: _determineInitialRoute called');
+    print('MyApp: _determineInitialRoute called');
     try {
       final route = await _routeService.getInitialRoute();
-      print('🔄 MyApp: RouteService returned: $route');
+      print(' MyApp: RouteService returned: $route');
       if (mounted) {
-        print('🔄 MyApp: Setting initialRoute to: $route');
+        print(' MyApp: Setting initialRoute to: $route');
         setState(() => _initialRoute = route);
       }
     } catch (e) {
@@ -72,7 +72,7 @@ class _MyAppState extends State<MyApp> {
 
   @override
   Widget build(BuildContext context) {
-    print('🏗️ MyApp: Building with initialRoute = $_initialRoute');
+    print(' MyApp: Building with initialRoute = $_initialRoute');
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'PBOS Mobile',
@@ -85,12 +85,12 @@ class _MyAppState extends State<MyApp> {
         '/pilot/flights': (ctx) => const PilotFlightsScreen(),
       },
       onGenerateRoute: (settings) {
-        print('🔄 MyApp: onGenerateRoute called for: ${settings.name}');
+        print(' MyApp: onGenerateRoute called for: ${settings.name}');
         // Handle any additional routes
         return null;
       },
       onUnknownRoute: (settings) {
-        print('❌ MyApp: Unknown route: ${settings.name}');
+        print(' MyApp: Unknown route: ${settings.name}');
         return MaterialPageRoute(
           builder: (context) => const LoginScreen(),
         );
