@@ -45,7 +45,7 @@ class _SignupScreenState extends State<SignupScreen> {
     setState(() => _isLoading = true);
 
     try {
-      final user = await _auth.signUp(email: email, password: password);
+      final user = await _auth.signUp(email: email, password: password, name: name);
       if (user == null) throw Exception('Signup failed');
 
       await _db.createUserProfile(

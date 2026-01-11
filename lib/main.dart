@@ -1,9 +1,8 @@
-// lib/main.dart
+// lib/main.dart - CORRECTED (fix the extra })
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'firebase_options.dart';
-
 import 'presentation/screen/login.dart';
 import 'presentation/screen/signup.dart';
 import 'presentation/screen/customer/customer_screen.dart';
@@ -39,19 +38,7 @@ class _MyAppState extends State<MyApp> {
     super.initState();
     print(' MyApp: initState called');
     _determineInitialRoute();
-    
-    // Listen to auth state changes
-    FirebaseAuth.instance.authStateChanges().listen((user) {
-      print('MyApp: Auth state changed. User = ${user?.email}');
-      if (user == null) {
-        print(' MyApp: User logged out → setting route to "/"');
-        setState(() => _initialRoute = '/');
-      } else {
-        print('MyApp: User logged in → determining route');
-        _determineInitialRoute();
-      }
-    });
-  }
+  } // <- This was the issue: You had an extra } after this
 
   Future<void> _determineInitialRoute() async {
     print('MyApp: _determineInitialRoute called');

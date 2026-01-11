@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../services/auth_service.dart';
+import '../../services/route_service.dart';
 import 'signup.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -26,42 +27,50 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) return;
+ // In login.dart _submit() method - ADD DEBUG PRINTS:
+Future<void> _submit() async {
+  if (!_formKey.currentState!.validate()) return;
 
-    final email = _emailController.text.trim();
-    final password = _passwordController.text;
+  final email = _emailController.text.trim();
+  final password = _passwordController.text;
 
-    setState(() => _isLoading = true);
+  setState(() => _isLoading = true);
 
-    try {
-      final user = await _auth.login(email: email, password: password);
-      if (user == null) throw Exception('Login failed');
+  try {
+    print('DEBUG: Starting login for $email');
+    final user = await _auth.login(email: email, password: password);
+    if (user == null) throw Exception('Login failed');
 
-      if (!mounted) return;
+    if (!mounted) return;
+    
+    print('DEBUG: Login successful, user email: ${user.email}');
+    
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Login successful')),
+    );
+    
+    // ADD THIS: Navigate after successful login
+    print('DEBUG: Getting route from RouteService...');
+    final route = await RouteService().getInitialRoute();
+    print('DEBUG: RouteService returned: $route');
+    
+    print('DEBUG: Navigating to $route...');
+    Navigator.of(context).pushReplacementNamed(route).then((_) {
+      print('DEBUG: Navigation completed successfully!');
+    }).catchError((error) {
+      print('DEBUG: Navigation error: $error');
+    });
       
-      // REMOVED: All role-based navigation logic
-      // The main.dart authStateChanges() listener will handle routing automatically
-      
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Login successful')),
-      );
-      
-      // NO NAVIGATION HERE - Let main.dart handle it automatically
-      // The authStateChanges() listener will:
-      // 1. Detect user is logged in
-      // 2. Call RouteService.getInitialRoute()
-      // 3. Route to the correct screen based on role
-      
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString())),
-      );
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
-    }
+  } catch (e) {
+    print('DEBUG: Login error: $e');
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(e.toString())),
+    );
+  } finally {
+    if (mounted) setState(() => _isLoading = false);
   }
+}
 
   @override
   Widget build(BuildContext context) {

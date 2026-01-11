@@ -1,6 +1,7 @@
+// lib/presentation/screen/admin/admin_dashboard.dart
 import 'package:flutter/material.dart';
 import '../../../services/auth_service.dart';
-import '../home_page.dart'; // Import the actual HomePage
+import 'admin_home_screen.dart'; // NEW: Import AdminHomeScreen
 import 'manage_flight_events_screen.dart';
 import 'manage_customers_screen.dart';
 import 'manage_pilots_screen.dart';
@@ -19,7 +20,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
   int _selectedIndex = 0;
 
   final List<Widget> _screens = [
-    const HomePage(), // Use the actual HomePage instead of AdminDashboardHome
+    const AdminHomeScreen(), 
     const ManageFlightEventsScreen(),
     const ManageCustomersScreen(),
     const ManagePilotsScreen(),
@@ -53,7 +54,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
           NavigationDestination(
             icon: Icon(Icons.dashboard_outlined),
             selectedIcon: Icon(Icons.dashboard),
-            label: 'Home',
+            label: 'Dashboard',
           ),
           NavigationDestination(
             icon: Icon(Icons.flight_outlined),
