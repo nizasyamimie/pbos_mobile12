@@ -9,6 +9,7 @@ import '../../home/widgets/flight_card.dart';
 import '../../home/widgets/bottom_nav_bar.dart';
 import '../../home/models/weather_model.dart';
 import '../../home/models/flight_model.dart';
+import 'paragliding_schedule.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -82,7 +83,7 @@ class _HomePageState extends State<HomePage> {
             Navigator.push(
               context,
               MaterialPageRoute(
-                builder: (context) => FlightSchedulePage(),
+                builder: (context) => const ParaglidingScheduleScreen(),
               ),
             );
           }
@@ -143,7 +144,7 @@ class _HomePageState extends State<HomePage> {
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (context) => FlightSchedulePage(),
+                    builder: (context) => const ParaglidingScheduleScreen(),
                   ),
                 );
               },
@@ -183,24 +184,6 @@ class _HomePageState extends State<HomePage> {
             child: const Text('Retry'),
           ),
         ],
-      ),
-    );
-  }
-}
-
-// ADD THIS CLASS AT THE BOTTOM OF THE FILE (temporary)
-class FlightSchedulePage extends StatelessWidget {
-  const FlightSchedulePage({super.key});
-  
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Flight Schedule'),
-        backgroundColor: Colors.blue[900],
-      ),
-      body: const Center(
-        child: Text('Flight Schedule Page\n(Coming Soon)'),
       ),
     );
   }

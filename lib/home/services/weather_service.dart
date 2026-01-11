@@ -39,8 +39,8 @@ class WeatherService {
         weatherData = await _getCachedOrMockData(displayLocation);
       }
 
-      // Ensure we have a non-null WeatherData to cache and return
-      final WeatherData result = weatherData ?? _getMockWeatherData();
+      // At this point, weatherData is guaranteed to be non-null
+      final WeatherData result = weatherData;
 
       // Cache the data
       await _cacheWeatherData(result);
@@ -163,7 +163,7 @@ class WeatherService {
         double minTemp = dayForecasts.map((f) => f['main']['temp_min'].toDouble()).reduce((a, b) => a < b ? a : b);
         
         // Get most common condition for the day
-        final conditions = dayForecasts.map((f) => f['weather'][0]['main']).toList();
+        final conditions = dayForecasts.map((f) => f['weather'][0]['main']).toList().cast<String>();
         final mostCommonCondition = _getMostCommonCondition(conditions);
         
         daily.add(DailyForecast(

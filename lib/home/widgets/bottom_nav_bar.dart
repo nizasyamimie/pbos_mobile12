@@ -23,8 +23,8 @@ class BottomNavBar extends StatelessWidget {
           label: 'Home',
         ),
         BottomNavigationBarItem(
-          icon: Icon(Icons.flight),
-          label: 'Flight Schedule',
+          icon: Icon(Icons.calendar_today),
+          label: 'Paragliding Schedule',
         ),
       ],
       onTap: onItemTapped,

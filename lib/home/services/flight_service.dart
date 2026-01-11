@@ -35,43 +35,11 @@ class FlightService {
         date: DateTime(2026, 2, 15), // 15 February 2026
         timeRange: '2:00 P.M - 3:00 P.M',
         status: 'PENDING',
-        location: 'Kuala Terengganu',
+        location: 'Besut, Terengganu',
       ),
     ];
   }
-  
-  // Firebase implementation (commented out for now)
-  Future<List<Flight>> _getFlightsFromFirebase({String? userId}) async {
-    try {
-      Query query = _firestore
-          .collection('flights')
-          .where('date', isGreaterThanOrEqualTo: DateTime.now())
-          .orderBy('date')
-          .limit(5);
-      
-      // Add userId filter if provided
-      if (userId != null && userId.isNotEmpty) {
-        query = query.where('userId', isEqualTo: userId);
-      }
-      
-      final snapshot = await query.get();
-      
-      return snapshot.docs.map((doc) {
-        final data = doc.data();
-        return Flight(
-          id: doc.id,
-          date: (data['date'] as Timestamp).toDate(),
-          timeRange: data['timeRange'] ?? 'Time not set',
-          status: data['status'] ?? 'PENDING',
-          location: data['location'] ?? 'Location not set',
-        );
-      }).toList();
-    } catch (e) {
-      print('Firebase error: $e');
-      return _getMockFlights(); // Fallback to mock data
-    }
-  }
-  
+    
   // Optional: Add a new flight to Firebase
   Future<void> addFlight(Flight flight) async {
     try {
@@ -85,7 +53,7 @@ class FlightService {
         // 'userId': userId,
       });
     } catch (e) {
-      print('Error adding flight: $e');
+      // TODO: Implement proper logging
       throw Exception('Failed to add flight');
     }
   }
@@ -98,7 +66,7 @@ class FlightService {
         'updatedAt': FieldValue.serverTimestamp(),
       });
     } catch (e) {
-      print('Error updating flight: $e');
+      // TODO: Implement proper logging
       throw Exception('Failed to update flight');
     }
   }
@@ -108,7 +76,7 @@ class FlightService {
     try {
       await _firestore.collection('flights').doc(flightId).delete();
     } catch (e) {
-      print('Error deleting flight: $e');
+      // TODO: Implement proper logging
       throw Exception('Failed to delete flight');
     }
   }

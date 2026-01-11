@@ -145,7 +145,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       // Email Field
                       _buildTextField(
                         controller: _emailController,
-                        hintText: 'Ai230095@gmail.com',
+                        hintText: 'name@gmail.com',
                         icon: Icons.email_outlined,
                         keyboardType: TextInputType.emailAddress,
                         screenWidth: screenWidth,

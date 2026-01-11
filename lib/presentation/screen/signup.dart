@@ -135,7 +135,7 @@ class _SignupScreenState extends State<SignupScreen> {
                 Text(
                   'TO',
                   style: TextStyle(
-                    fontSize: screenWidth * 0.04,
+                    fontSize: screenWidth * 0.06,
                     color: Colors.white,
                     fontWeight: FontWeight.w500,
                     letterSpacing: 2,
@@ -145,7 +145,7 @@ class _SignupScreenState extends State<SignupScreen> {
                 Text(
                   'VALLEY2SKYPARAGLIDING',
                   style: TextStyle(
-                    fontSize: screenWidth * 0.045,
+                    fontSize: screenWidth * 0.06,
                     color: Colors.white,
                     fontWeight: FontWeight.bold,
                     letterSpacing: 1.5,
@@ -161,7 +161,7 @@ class _SignupScreenState extends State<SignupScreen> {
                       // Email Field
                       _buildTextField(
                         controller: _emailController,
-                        hintText: 'Ai230095@gmail.com',
+                        hintText: 'name@gmail.com',
                         icon: Icons.email_outlined,
                         keyboardType: TextInputType.emailAddress,
                         validator: (v) {
@@ -178,7 +178,7 @@ class _SignupScreenState extends State<SignupScreen> {
                       // Name Field
                       _buildTextField(
                         controller: _nameController,
-                        hintText: 'Lorem Ipsum',
+                        hintText: 'Username',
                         icon: Icons.person_outline,
                         validator: (v) => (v == null || v.trim().isEmpty) ? 'Enter your name' : null,
                       ),

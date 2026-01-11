@@ -9,12 +9,12 @@ class FlightSchedulePage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Flight Schedule'),
+        title: const Text('Paragliding Schedule'),
         backgroundColor: Colors.blue[900],
       ),
       body: const Center(
         child: Text(
-          'Flight Schedule Page\n(Coming Soon)',
+          'Paragliding Schedule Page\n(Coming Soon)',
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 18),
         ),
