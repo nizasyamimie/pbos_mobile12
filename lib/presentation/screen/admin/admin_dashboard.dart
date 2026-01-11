@@ -1,7 +1,7 @@
 // lib/presentation/screen/admin/admin_dashboard.dart
 import 'package:flutter/material.dart';
 import '../../../services/auth_service.dart';
-import 'admin_home_screen.dart'; // NEW: Import AdminHomeScreen
+import '../../../services/weather_screen.dart';
 import 'manage_flight_events_screen.dart';
 import 'manage_customers_screen.dart';
 import 'manage_pilots_screen.dart';
@@ -20,7 +20,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
   int _selectedIndex = 0;
 
   final List<Widget> _screens = [
-    const AdminHomeScreen(), 
+    const WeatherScreen(), 
     const ManageFlightEventsScreen(),
     const ManageCustomersScreen(),
     const ManagePilotsScreen(),
