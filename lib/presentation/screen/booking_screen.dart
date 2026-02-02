@@ -95,11 +95,6 @@ class _BookingScreenState extends State<BookingScreen> {
         throw Exception('This slot is no longer available');
       }
 
-      if (currentSlot.remainingCapacity < _participantCount) {
-        throw Exception(
-            'Not enough seats available. Only ${currentSlot.remainingCapacity} seats left.');
-      }
-
       // Upload payment proof if selected
       String? paymentProofUrl;
       if (_paymentProofImage != null) {
@@ -226,13 +221,6 @@ class _BookingScreenState extends State<BookingScreen> {
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: Colors.grey,
-                                ),
-                              ),
-                              Text(
-                                '${widget.slot.remainingCapacity} / ${widget.slot.capacity}',
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.bold,
                                 ),
                               ),
                             ],
@@ -370,19 +358,7 @@ class _BookingScreenState extends State<BookingScreen> {
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
-                              ),
-                              IconButton(
-                                onPressed: _participantCount <
-                                        widget.slot.remainingCapacity
-                                    ? () {
-                                        setState(() {
-                                          _participantCount++;
-                                        });
-                                      }
-                                    : null,
-                                icon: const Icon(Icons.add),
-                                iconSize: 20,
-                              ),
+                              ),                         
                             ],
                           ),
                         ],

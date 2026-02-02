@@ -164,7 +164,7 @@ class _AdminSlotManagementScreenState extends State<AdminSlotManagementScreen> {
                             child: ListTile(
                               title: Text('${slot.startTime} - ${slot.endTime}'),
                               subtitle: Text(
-                                'Capacity: ${slot.capacity}, Booked: ${slot.booked}, Status: ${slot.status}',
+                                'Booked: ${slot.booked}, Status: ${slot.status}',
                               ),
                               trailing: Row(
                                 mainAxisSize: MainAxisSize.min,
@@ -234,7 +234,6 @@ class _EditSlotDialogState extends State<EditSlotDialog> {
     super.initState();
     _startTimeController = TextEditingController(text: widget.slot.startTime);
     _endTimeController = TextEditingController(text: widget.slot.endTime);
-    _capacityController = TextEditingController(text: widget.slot.capacity.toString());
     _status = widget.slot.status;
   }
 

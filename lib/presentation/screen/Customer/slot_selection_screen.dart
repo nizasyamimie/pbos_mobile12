@@ -126,7 +126,7 @@ class _CustomerSlotSelectionScreenState extends State<CustomerSlotSelectionScree
                                   ),
                                   const SizedBox(height: 8),
                                   Text(
-                                    'Available spots: ${slot.remainingCapacity}',
+                                    'Booked: ${slot.booked} | Status: ${slot.status}',
                                     style: TextStyle(
                                       color: Colors.grey[600],
                                       fontSize: 14,

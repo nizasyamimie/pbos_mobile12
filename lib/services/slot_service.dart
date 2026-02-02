@@ -129,9 +129,9 @@ class SlotService {
 
         final slot = Slot.fromFirestore(slotDoc);
 
-        // Check if slot has enough capacity
-        if (slot.booked + participants > slot.capacity) {
-          return false; // Not enough capacity
+        // Check status
+        if (slot.status != "available") { 
+          return false; // Slot not available 
         }
 
         // Update the slot

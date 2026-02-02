@@ -223,7 +223,6 @@ class SlotCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final availableSeats = slot.remainingCapacity;
     final isAvailable = slot.isAvailable;
 
     return Card(
@@ -282,7 +281,7 @@ class SlotCard extends StatelessWidget {
             ),
             const SizedBox(height: 12),
 
-            // Capacity info
+            // Booked info
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -295,7 +294,7 @@ class SlotCard extends StatelessWidget {
                     ),
                     const SizedBox(width: 8),
                     Text(
-                      '$availableSeats / ${slot.capacity} seats available',
+                      'Booked: ${slot.booked}',
                       style: TextStyle(
                         fontSize: 14,
                         color: Colors.grey.shade700,
