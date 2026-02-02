@@ -163,4 +163,52 @@ class SlotService {
       throw Exception('Failed to delete slot $slotId: $e');
     }
   }
+
+  /// Auto-generate slots for a date using a template
+  /// templateSlots: List of maps with 'startTime', 'endTime', 'capacity'
+  Future<void> generateSlotsForDate(DateTime date, List<Map<String, dynamic>> templateSlots) async {
+    try {
+      final batch = _firestore.batch();
+      for (final template in templateSlots) {
+        final slotData = {
+          'date': Timestamp.fromDate(date),
+          'startTime': template['startTime'],
+          'endTime': template['endTime'],
+          'booked': 0,
+          'status': 'available',
+          'createdAt': FieldValue.serverTimestamp(),
+          'updatedAt': FieldValue.serverTimestamp(),
+        };
+
+        final docRef = _firestore.collection(_collectionName).doc();
+        batch.set(docRef, slotData);
+      }
+
+      await batch.commit();
+    } catch (e) {
+      throw Exception('Failed to generate slots for date $date: $e');
+    }
+  }
+
+  /// Delete all slots for a specific date (Admin only)
+  Future<void> deleteAllSlotsForDate(DateTime date) async {
+    try {
+      final startOfDay = DateTime(date.year, date.month, date.day);
+      final endOfDay = startOfDay.add(const Duration(days: 1));
+
+      final querySnapshot = await _firestore
+          .collection(_collectionName)
+          .where('date', isGreaterThanOrEqualTo: Timestamp.fromDate(startOfDay))
+          .where('date', isLessThan: Timestamp.fromDate(endOfDay))
+          .get();
+
+      final batch = _firestore.batch();
+      for (final doc in querySnapshot.docs) {
+        batch.delete(doc.reference);
+      }
+      await batch.commit();
+    } catch (e) {
+      throw Exception('Failed to delete slots for date $date: $e');
+    }
+  }
 }

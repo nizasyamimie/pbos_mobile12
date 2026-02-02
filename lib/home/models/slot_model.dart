@@ -5,7 +5,6 @@ class Slot {
   final DateTime date;          // Date of the slot
   final String startTime;       // HH:mm format (e.g., "09:00")
   final String endTime;         // HH:mm format (e.g., "10:00")
-  final int capacity;           // Max participants allowed
   final int booked;             // Current number of bookings
   final String status;          // "available", "full", "unavailable"
   final Timestamp? createdAt;
@@ -16,7 +15,6 @@ class Slot {
     required this.date,
     required this.startTime,
     required this.endTime,
-    required this.capacity,
     required this.booked,
     required this.status,
     this.createdAt,
@@ -24,10 +22,7 @@ class Slot {
   });
 
   // Check if slot is available
-  bool get isAvailable => booked < capacity && status == "available";
-
-  // Get remaining capacity
-  int get remainingCapacity => capacity - booked;
+  bool get isAvailable => status == "available";
 
   // Convert to JSON for Firestore
   Map<String, dynamic> toJson() {
@@ -35,7 +30,6 @@ class Slot {
       'date': Timestamp.fromDate(date),
       'startTime': startTime,
       'endTime': endTime,
-      'capacity': capacity,
       'booked': booked,
       'status': status,
       'createdAt': createdAt ?? FieldValue.serverTimestamp(),
@@ -54,7 +48,6 @@ class Slot {
       date: date,
       startTime: data['startTime'] ?? '',
       endTime: data['endTime'] ?? '',
-      capacity: (data['capacity'] as int?) ?? 0,
       booked: (data['booked'] as int?) ?? 0,
       status: data['status'] ?? 'available',
       createdAt: data['createdAt'] as Timestamp?,
@@ -79,7 +72,6 @@ class Slot {
       date: date ?? this.date,
       startTime: startTime ?? this.startTime,
       endTime: endTime ?? this.endTime,
-      capacity: capacity ?? this.capacity,
       booked: booked ?? this.booked,
       status: status ?? this.status,
       createdAt: createdAt ?? this.createdAt,
@@ -88,5 +80,5 @@ class Slot {
   }
 
   @override
-  String toString() => 'Slot(id: $id, date: $date, time: $startTime-$endTime, booked: $booked/$capacity, status: $status)';
+  String toString() => 'Slot(id: $id, date: $date, time: $startTime-$endTime, booked: $booked, status: $status)';
 }

@@ -1,4 +1,3 @@
-// lib/presentation/screen/admin/admin_dashboard.dart
 import 'package:flutter/material.dart';
 import '../../../services/auth_service.dart';
 import '../../../services/weather_screen.dart';
@@ -7,6 +6,7 @@ import 'manage_customers_screen.dart';
 import 'manage_pilots_screen.dart';
 import 'manage_equipment_screen.dart';
 import 'reports_screen.dart';
+import 'slot_management_screen.dart';
 
 class AdminDashboard extends StatefulWidget {
   const AdminDashboard({Key? key}) : super(key: key);
@@ -25,6 +25,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
     const ManageCustomersScreen(),
     const ManagePilotsScreen(),
     const ManageEquipmentScreen(),
+    const AdminSlotManagementScreen(),
     const ReportsScreen(),
   ];
 
@@ -75,6 +76,11 @@ class _AdminDashboardState extends State<AdminDashboard> {
             icon: Icon(Icons.settings_outlined),
             selectedIcon: Icon(Icons.settings),
             label: 'Equipment',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.schedule_outlined),
+            selectedIcon: Icon(Icons.schedule),
+            label: 'Slots',
           ),
           NavigationDestination(
             icon: Icon(Icons.assessment_outlined),

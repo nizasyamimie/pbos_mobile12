@@ -1,3 +1,4 @@
 {
-    "dart.flutterSdkPath": "C:\\Flutter\\src\\flutter"
+    "dart.flutterSdkPath": "C:\\Flutter\\src\\flutter",
+    "cmake.ignoreCMakeListsMissing": true
 }

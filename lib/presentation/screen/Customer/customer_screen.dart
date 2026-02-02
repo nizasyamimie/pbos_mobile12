@@ -5,6 +5,7 @@ import '../../../services/firestore_service.dart';
 import '../../../home/widgets/bottom_nav_bar.dart'; // Import BottomNavBar
 import '../../../services/weather_screen.dart';
 import '../../../services/flight_screen.dart';
+import 'slot_selection_screen.dart';
 
 class CustomerScreen extends StatefulWidget {
   const CustomerScreen({super.key});
@@ -24,7 +25,7 @@ class _CustomerScreenState extends State<CustomerScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
+    _tabController = TabController(length: 3, vsync: this);
     _loadUserProfile();
   }
   
@@ -91,11 +92,11 @@ class _CustomerScreenState extends State<CustomerScreen>
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          _tabController.index == 0 ? 'Weather' : 'My Flights',
+          _tabController.index == 0 ? 'Weather' : _tabController.index == 1 ? 'My Flights' : 'Book Slot',
         ),
         backgroundColor: _tabController.index == 0 
             ? Colors.blue[900] 
-            : Colors.green[800],
+            : _tabController.index == 1 ? Colors.green[800] : Colors.orange[800],
         bottom: TabBar(
           controller: _tabController,
           tabs: const [
@@ -106,6 +107,10 @@ class _CustomerScreenState extends State<CustomerScreen>
             Tab(
               icon: Icon(Icons.flight_takeoff),
               text: 'Flights',
+            ),
+            Tab(
+              icon: Icon(Icons.schedule),
+              text: 'Book Slot',
             ),
           ],
           indicatorColor: Colors.white,
@@ -131,6 +136,7 @@ class _CustomerScreenState extends State<CustomerScreen>
         children: const [
           WeatherScreen(),
           FlightsScreen(),
+          CustomerSlotSelectionScreen(),
         ],
       ),
       bottomNavigationBar: BottomNavBar(

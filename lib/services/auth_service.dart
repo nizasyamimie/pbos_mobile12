@@ -22,7 +22,7 @@ class AuthService {
       if (result.user != null) {
         print('✅ AuthService: User created in Firebase Auth - UID: ${result.user!.uid}');
         
-        // Send email verification (commented for now as per your request)
+        // Send email verification
         // if (!result.user!.emailVerified) {
         //   await result.user!.sendEmailVerification();
         //   print('📧 AuthService: Email verification sent');

@@ -1,17 +1,16 @@
-// lib/main.dart - CORRECTED (fix the extra })
-import 'package:flutter/material.dart';
-import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/material.dart'; // Flutter framework, provides tool to builds the app
+import 'package:firebase_core/firebase_core.dart'; //connector  to firebase
 import 'package:firebase_auth/firebase_auth.dart';
-import 'firebase_options.dart';
+import 'firebase_options.dart'; // file that tells which firebase file we connect to
 import 'presentation/screen/login.dart';
 import 'presentation/screen/signup.dart';
-import 'presentation/screen/customer/customer_screen.dart';
 import 'presentation/screen/admin/admin_dashboard.dart';
+import 'presentation/screen/customer/customer_screen.dart';
 import 'presentation/screen/pilot/pilot_flights_screen.dart';
 import 'services/route_service.dart';
 
-void main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+void main() async { //entry point of the app, async allow to use "await" 
+  WidgetsFlutterBinding.ensureInitialized(); //connect dart to Android/iOS
   print('🚀 App starting...');
   
   await Firebase.initializeApp(
@@ -19,26 +18,26 @@ void main() async {
   );
   
   print(' Firebase initialized');
-  runApp(const MyApp());
+  runApp(const MyApp()); //call constructor of MyApp,actulally runs the app,built it and start the app
 }
 
-class MyApp extends StatefulWidget {
-  const MyApp({super.key});
+class MyApp extends StatefulWidget { //stateful widget to manage the UI state, will redirect after login to admin account (e.g)
+  const MyApp({super.key}); //constructor,like the blueprint of the class, instruction on how to create an object of this class.
 
   @override
-  State<MyApp> createState() => _MyAppState();
+  State<MyApp> createState() => _MyAppState(); // return MyAppState which contains the state and logic for this widget
 }
 
 class _MyAppState extends State<MyApp> {
   final RouteService _routeService = RouteService();
-  String _initialRoute = '/';
+  String _initialRoute = '/'; // '/' is the first screen and we declare the '/' route as the login route
 
   @override
-  void initState() {
+  void initState() { //
     super.initState();
     print(' MyApp: initState called');
     _determineInitialRoute();
-  } // <- This was the issue: You had an extra } after this
+  } 
 
   Future<void> _determineInitialRoute() async {
     print('MyApp: _determineInitialRoute called');
