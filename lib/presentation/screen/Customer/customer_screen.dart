@@ -127,7 +127,42 @@ class _CustomerScreenState extends State<CustomerScreen>
         child: ListView(
           padding: EdgeInsets.zero,
           children: [
-            // ... same drawer content ...
+            DrawerHeader(
+              decoration: BoxDecoration(
+                color: Colors.blue.shade700,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const CircleAvatar(
+                    radius: 30,
+                    backgroundColor: Colors.white,
+                    child: Icon(Icons.person, size: 30, color: Colors.blue),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    _userProfile?['name'] ?? 'Customer',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  Text(
+                    _userProfile?['email'] ?? '',
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 14,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.logout),
+              title: const Text('Logout'),
+              onTap: _handleLogout,
+            ),
           ],
         ),
       ),
