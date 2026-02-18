@@ -65,6 +65,7 @@ class FlightEventService {
         scheduledDate: scheduledDate,
         timeRange: timeRange,
         customerIds: customerIds,
+        status: FlightStatus.approved,
         createdAt: Timestamp.now(),
       );
 

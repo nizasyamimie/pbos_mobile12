@@ -204,8 +204,6 @@ class _ReportsScreenState extends State<ReportsScreen> {
         return 'Pilot Salary Report';
       case ReportType.monthlyBooking:
         return 'Monthly Booking Report';
-      case ReportType.equipmentUsage:
-        return 'Equipment Usage Report';
     }
   }
 }

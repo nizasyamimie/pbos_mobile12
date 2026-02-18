@@ -3,7 +3,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 enum ReportType {
   pilotSalary,
   monthlyBooking,
-  equipmentUsage,
 }
 
 class PilotSalaryReport {

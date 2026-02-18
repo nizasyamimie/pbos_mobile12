@@ -104,53 +104,32 @@ class AuthService {
   }
 
   /// Get user role from Firestore - FIXED VERSION
-  Future<String> getUserRole() async {
-    print('🎯 AuthService: getUserRole() called');
-    
-    final user = _auth.currentUser;
-    if (user == null) {
-      print('➡️ AuthService: No current user, returning "none"');
-      return 'none';
-    }
-    
-    print('🔍 AuthService: Looking for user document with UID: ${user.uid}');
-    
-    try {
-      final doc = await FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid)
-          .get();
-      
-      if (!doc.exists) {
-        print('❌ AuthService: User document NOT FOUND in Firestore for UID: ${user.uid}');
-        print('💡 AuthService: Creating default document...');
-        
-        // Create a default document if missing
-        await FirebaseFirestore.instance
-            .collection('users')
-            .doc(user.uid)
-            .set({
-              'email': user.email,
-              'name': 'User',
-              'role': 'customer',
-              'createdAt': FieldValue.serverTimestamp(),
-              'emailVerified': user.emailVerified,
-            });
-        
-        print('✅ AuthService: Created default document with role: customer');
-        return 'customer';
-      }
-      
-      final role = doc.data()?['role'] as String?;
-      print('✅ AuthService: Retrieved role: "$role" for user: ${user.email}');
-      
-      return role ?? 'customer'; // Default to customer if role is null
-      
-    } catch (e) {
-      print('🔥 AuthService: Error getting role: $e');
-      return 'customer'; // Default role on error
-    }
+ Future<String> getUserRole() async {
+  print('🎯 AuthService: getUserRole() called');
+
+  final user = _auth.currentUser;
+  if (user == null) {
+    return 'none';
   }
+
+  final doc = await FirebaseFirestore.instance
+      .collection('users')
+      .doc(user.uid)
+      .get();
+
+  if (!doc.exists) {
+    throw Exception("User document does not exist in Firestore");
+  }
+
+  final role = doc.data()?['role'];
+
+  if (role == null) {
+    throw Exception("Role field missing in Firestore");
+  }
+
+  print('✅ Role retrieved: $role');
+  return role;
+}
 
   /// Create missing user document (for existing users)
   Future<void> createUserDocumentIfMissing({

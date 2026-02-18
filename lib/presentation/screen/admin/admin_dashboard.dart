@@ -1,12 +1,10 @@
 import 'package:flutter/material.dart';
 import '../../../services/auth_service.dart';
-import '../../../services/weather_screen.dart';
-import 'manage_flight_events_screen.dart';
+import 'operations_screen.dart';
 import 'manage_customers_screen.dart';
 import 'manage_pilots_screen.dart';
 import 'manage_equipment_screen.dart';
 import 'reports_screen.dart';
-import 'slot_management_screen.dart';
 
 class AdminDashboard extends StatefulWidget {
   const AdminDashboard({Key? key}) : super(key: key);
@@ -20,12 +18,10 @@ class _AdminDashboardState extends State<AdminDashboard> {
   int _selectedIndex = 0;
 
   final List<Widget> _screens = [
-    const WeatherScreen(), 
-    const ManageFlightEventsScreen(),
+    const OperationsScreen(),
     const ManageCustomersScreen(),
     const ManagePilotsScreen(),
     const ManageEquipmentScreen(),
-    const AdminSlotManagementScreen(),
     const ReportsScreen(),
   ];
 
@@ -53,23 +49,18 @@ class _AdminDashboardState extends State<AdminDashboard> {
         },
         destinations: const [
           NavigationDestination(
-            icon: Icon(Icons.dashboard_outlined),
-            selectedIcon: Icon(Icons.dashboard),
-            label: 'Dashboard',
-          ),
-          NavigationDestination(
             icon: Icon(Icons.flight_outlined),
             selectedIcon: Icon(Icons.flight),
-            label: 'Flight Events',
+            label: 'Operations',
           ),
           NavigationDestination(
-            icon: Icon(Icons.people_outlined),
+            icon: Icon(Icons.people_outline),
             selectedIcon: Icon(Icons.people),
             label: 'Customers',
           ),
           NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            selectedIcon: Icon(Icons.person),
+            icon: Icon(Icons.badge_outlined),
+            selectedIcon: Icon(Icons.badge),
             label: 'Pilots',
           ),
           NavigationDestination(
@@ -78,13 +69,8 @@ class _AdminDashboardState extends State<AdminDashboard> {
             label: 'Equipment',
           ),
           NavigationDestination(
-            icon: Icon(Icons.schedule_outlined),
-            selectedIcon: Icon(Icons.schedule),
-            label: 'Slots',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.assessment_outlined),
-            selectedIcon: Icon(Icons.assessment),
+            icon: Icon(Icons.bar_chart_outlined),
+            selectedIcon: Icon(Icons.bar_chart),
             label: 'Reports',
           ),
         ],

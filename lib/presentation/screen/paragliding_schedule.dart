@@ -35,12 +35,18 @@ class _ParaglidingScheduleScreenState extends State<ParaglidingScheduleScreen> {
     });
 
     try {
+      print('[DEBUG] Loading slots for date: $_selectedDate');
       final slots =
           await _slotService.getAvailableSlotsByDate(_selectedDate);
+      print('[DEBUG] Fetched ${slots.length} available slots');
+      for (var slot in slots) {
+        print('[DEBUG] Slot: ${slot.toString()}');
+      }
       setState(() {
         _availableSlots = slots;
       });
     } catch (e) {
+      print('[ERROR] Failed to load slots: $e');
       setState(() {
         _error = 'Failed to load slots: $e';
       });
@@ -88,8 +94,8 @@ class _ParaglidingScheduleScreenState extends State<ParaglidingScheduleScreen> {
               Card(
                 elevation: 4,
                 child: TableCalendar(
-                  firstDay: DateTime.now(),
-                  lastDay: DateTime.now().add(const Duration(days: 90)),
+                  firstDay: DateTime(2020, 1, 1),
+                  lastDay: DateTime(2030, 12, 31),
                   focusedDay: _focusedDate,
                   selectedDayPredicate: (day) {
                     return isSameDay(_selectedDate, day);

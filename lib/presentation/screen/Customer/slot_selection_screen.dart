@@ -13,14 +13,16 @@ class CustomerSlotSelectionScreen extends StatefulWidget {
 
 class _CustomerSlotSelectionScreenState extends State<CustomerSlotSelectionScreen> {
   final SlotService _slotService = SlotService();
-  DateTime _selectedDate = DateTime.now();
-  DateTime _focusedDate = DateTime.now();
+  late DateTime _selectedDate;
+  late DateTime _focusedDate;
   List<Slot> _availableSlots = [];
   bool _isLoading = false;
 
   @override
   void initState() {
     super.initState();
+    _selectedDate = DateTime.now();
+    _focusedDate = DateTime.now();
     _loadAvailableSlotsForDate(_selectedDate);
   }
 
@@ -57,29 +59,32 @@ class _CustomerSlotSelectionScreenState extends State<CustomerSlotSelectionScree
       ),
       body: Column(
         children: [
-          TableCalendar(
-            firstDay: DateTime.now(),
-            lastDay: DateTime.now().add(const Duration(days: 90)),
-            focusedDay: _focusedDate,
-            selectedDayPredicate: (day) => isSameDay(_selectedDate, day),
-            onDaySelected: (selectedDay, focusedDay) {
-              setState(() {
-                _selectedDate = selectedDay;
-                _focusedDate = focusedDay;
-              });
-              _loadAvailableSlotsForDate(selectedDay);
-            },
-            calendarStyle: const CalendarStyle(
-              todayDecoration: BoxDecoration(
-                color: Colors.blue,
-                shape: BoxShape.circle,
+          SizedBox(
+            height: 400, // Fixed height for calendar
+            child: TableCalendar(
+              firstDay: DateTime(2020, 1, 1),
+              lastDay: DateTime(2030, 12, 31),
+              focusedDay: _focusedDate,
+              selectedDayPredicate: (day) => isSameDay(_selectedDate, day),
+              onDaySelected: (selectedDay, focusedDay) {
+                setState(() {
+                  _selectedDate = selectedDay;
+                  _focusedDate = focusedDay;
+                });
+                _loadAvailableSlotsForDate(selectedDay);
+              },
+              calendarStyle: const CalendarStyle(
+                todayDecoration: BoxDecoration(
+                  color: Colors.blue,
+                  shape: BoxShape.circle,
+                ),
+                selectedDecoration: BoxDecoration(
+                  color: Colors.green,
+                  shape: BoxShape.circle,
+                ),
               ),
-              selectedDecoration: BoxDecoration(
-                color: Colors.green,
-                shape: BoxShape.circle,
-              ),
+              enabledDayPredicate: (day) => !day.isBefore(DateTime.now().subtract(const Duration(days: 1))),
             ),
-            enabledDayPredicate: (day) => !day.isBefore(DateTime.now().subtract(const Duration(days: 1))),
           ),
           const SizedBox(height: 16),
           Expanded(

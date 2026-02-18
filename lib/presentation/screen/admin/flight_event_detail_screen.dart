@@ -422,7 +422,7 @@ class _FlightEventDetailScreenState extends State<FlightEventDetailScreen> {
             const SizedBox(height: 16),
 
             // Actions
-            if (_event!.isSafe && _event!.hasPilot)
+            if (_event!.status != FlightStatus.approved && _event!.isSafe && _event!.hasPilot)
               ElevatedButton.icon(
                 onPressed: _approveAndFinalize,
                 icon: const Icon(Icons.check),

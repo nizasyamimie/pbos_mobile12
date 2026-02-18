@@ -68,9 +68,11 @@ class _ManageFlightEventsScreenState extends State<ManageFlightEventsScreen> {
                 }
 
                 final events = snapshot.data ?? [];
+                // Filter to only show approved events
+                final approvedEvents = events.where((e) => e.status == FlightStatus.approved).toList();
                 final filteredEvents = _filterStatus == null
-                    ? events
-                    : events.where((e) => e.status == _filterStatus).toList();
+                    ? approvedEvents
+                    : approvedEvents.where((e) => e.status == _filterStatus).toList();
 
                 if (filteredEvents.isEmpty) {
                   return const Center(
