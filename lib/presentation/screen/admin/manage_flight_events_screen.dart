@@ -18,6 +18,11 @@ class _ManageFlightEventsScreenState extends State<ManageFlightEventsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      appBar: AppBar(
+        title: const Text('Manage Flight Events'),
+        backgroundColor: Colors.blue.shade700,
+        foregroundColor: Colors.white,
+      ),
       body: Column(
         children: [
           Padding(

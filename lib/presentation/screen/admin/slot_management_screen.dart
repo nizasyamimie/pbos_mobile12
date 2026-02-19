@@ -117,7 +117,9 @@ class _AdminSlotManagementScreenState extends State<AdminSlotManagementScreen> {
       ),
       body: Column(
         children: [
-          TableCalendar(
+          SizedBox(
+            height: 400,
+            child: TableCalendar(
             firstDay: DateTime.now().subtract(const Duration(days: 365)),
             lastDay: DateTime.now().add(const Duration(days: 365)),
             focusedDay: _focusedDate,
@@ -129,6 +131,9 @@ class _AdminSlotManagementScreenState extends State<AdminSlotManagementScreen> {
               });
               _loadSlotsForDate(selectedDay);
             },
+            headerStyle: const HeaderStyle(
+              formatButtonVisible: false,
+            ),
             calendarStyle: const CalendarStyle(
               todayDecoration: BoxDecoration(
                 color: Colors.blue,
@@ -140,6 +145,7 @@ class _AdminSlotManagementScreenState extends State<AdminSlotManagementScreen> {
               ),
             ),
           ),
+        ),
           const SizedBox(height: 16),
           Expanded(
             child: _isLoading
@@ -163,26 +169,74 @@ class _AdminSlotManagementScreenState extends State<AdminSlotManagementScreen> {
                         itemBuilder: (context, index) {
                           final slot = _slots[index];
                           return Card(
-                            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                            child: ListTile(
-                              title: Text('${slot.startTime} - ${slot.endTime}'),
-                              subtitle: Text(
-                                'Booked: ${slot.booked}, Status: ${slot.status}',
-                              ),
-                              trailing: Row(
-                                mainAxisSize: MainAxisSize.min,
+                            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                            elevation: 4,
+                            child: Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  IconButton(
-                                    icon: const Icon(Icons.edit),
-                                    onPressed: () => _editSlot(slot),
+                                  Row(
+                                    children: [
+                                      Icon(
+                                        Icons.access_time,
+                                        color: slot.isAvailable ? Colors.green : Colors.red,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Text(
+                                        '${slot.startTime} - ${slot.endTime}',
+                                        style: const TextStyle(
+                                          fontSize: 18,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                  IconButton(
-                                    icon: const Icon(Icons.delete),
-                                    onPressed: () => _showDeleteConfirmation(slot.id),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    'Booked: ${slot.booked} | Status: ${slot.status}',
+                                    style: TextStyle(
+                                      color: Colors.grey[600],
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 16),
+                                  SizedBox(
+                                    width: double.infinity,
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: ElevatedButton(
+                                            onPressed: () => _editSlot(slot),
+                                            style: ElevatedButton.styleFrom(
+                                              backgroundColor: Colors.blue,
+                                              padding: const EdgeInsets.symmetric(vertical: 12),
+                                            ),
+                                            child: const Text(
+                                              'Edit',
+                                              style: TextStyle(fontSize: 16),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: ElevatedButton(
+                                            onPressed: () => _showDeleteConfirmation(slot.id),
+                                            style: ElevatedButton.styleFrom(
+                                              backgroundColor: Colors.red,
+                                              padding: const EdgeInsets.symmetric(vertical: 12),
+                                            ),
+                                            child: const Text(
+                                              'Delete',
+                                              style: TextStyle(fontSize: 16),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ],
                               ),
-                              tileColor: slot.isAvailable ? Colors.green.shade50 : Colors.red.shade50,
                             ),
                           );
                         },
