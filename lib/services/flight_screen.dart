@@ -1,11 +1,11 @@
 // lib/presentation/screen/flights_screen.dart
 import 'package:flutter/material.dart';
-import '../../home/services/flight_service.dart';
-import '../../home/widgets/flight_card.dart';
-import '../../home/models/flight_model.dart';
+import '../../shared/services/flight_service.dart';
+import '../../shared/widgets/flight_card.dart';
+import '../model/flight_model.dart';
 import '../../services/auth_service.dart';
 import '../../services/firestore_service.dart';
-import '../presentation/screen/paragliding_schedule.dart';
+import '../pages/admin/manage_booking_flight/paragliding_schedule.dart';
 
 class FlightsScreen extends StatefulWidget {
   const FlightsScreen({Key? key}) : super(key: key);

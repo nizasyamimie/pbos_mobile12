@@ -1,10 +1,10 @@
 // lib/presentation/screen/weather_screen.dart
 import 'package:flutter/material.dart';
-import '../../home/services/weather_service.dart';
-import '../../home/widgets/weather_card.dart';
-import '../../home/widgets/hourly_forecast.dart';
-import '../../home/widgets/daily_forecast.dart';
-import '../../home/models/weather_model.dart';
+import '../../shared/services/weather_service.dart';
+import '../../shared/widgets/weather_card.dart';
+import '../../shared/widgets/hourly_forecast.dart';
+import '../../shared/widgets/daily_forecast.dart';
+import '../../shared/models/weather_model.dart';
 import '../../services/auth_service.dart';
 import '../../services/firestore_service.dart';
 

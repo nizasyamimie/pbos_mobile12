@@ -1,5 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import '../home/models/slot_model.dart';
+import '../model/slot_model.dart';
 
 class SlotService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -201,7 +201,7 @@ class SlotService {
           _firestore.collection(_collectionName).doc(slotId),
           {
             'booked': slot.booked + participants,
-            'status': 'unavailable',
+            'status': 'pending',
             'updatedAt': FieldValue.serverTimestamp(),
           },
         );

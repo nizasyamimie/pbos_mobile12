@@ -1,5 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import '../home/models/pilot_model.dart';
+import '../model/pilot_model.dart';
 import 'auth_service.dart';
 
 class PilotService {

@@ -2,11 +2,11 @@ import 'package:flutter/material.dart'; // Flutter framework, provides tool to b
 import 'package:firebase_core/firebase_core.dart'; //connector  to firebase
 import 'package:firebase_auth/firebase_auth.dart';
 import 'firebase_options.dart'; // file that tells which firebase file we connect to
-import 'presentation/screen/login.dart';
-import 'presentation/screen/signup.dart';
-import 'presentation/screen/admin/admin_dashboard.dart';
-import 'presentation/screen/customer/customer_screen.dart';
-import 'presentation/screen/pilot/pilot_flights_screen.dart';
+import 'pages/login.dart';
+import 'pages/signup.dart';
+import 'pages/admin/admin_dashboard.dart';
+import 'pages/customer/customer_screen.dart';
+import 'pages/pilot/pilot_flights_screen.dart';
 import 'services/route_service.dart';
 
 void main() async { //entry point of the app, async allow to use "await" 

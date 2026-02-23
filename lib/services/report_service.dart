@@ -1,6 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import '../home/models/report_model.dart';
-import '../home/models/flight_event_model.dart';
+import '../model/report_model.dart';
+import '../model/flight_event_model.dart';
 
 class ReportService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
