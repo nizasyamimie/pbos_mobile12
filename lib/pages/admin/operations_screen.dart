@@ -40,23 +40,23 @@ class _OperationsScreenState extends State<OperationsScreen>
           labelColor: Colors.white,
           unselectedLabelColor: Colors.white70,
           isScrollable: true,
-          indicatorWeight: 4.0,
-          labelPadding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+          indicatorWeight: 3.0,
+          labelPadding: const EdgeInsets.symmetric(horizontal: 12.0),
           tabs: const [
             Tab(
-              icon: Icon(Icons.calendar_today, size: 28),
+              icon: Icon(Icons.calendar_today, size: 24),
               text: 'Calendar',
             ),
             Tab(
-              icon: Icon(Icons.book_online, size: 28),
+              icon: Icon(Icons.book_online, size: 24),
               text: 'Bookings',
             ),
             Tab(
-              icon: Icon(Icons.flight, size: 28),
+              icon: Icon(Icons.flight, size: 24),
               text: 'Events',
             ),
             Tab(
-              icon: Icon(Icons.cloud, size: 28),
+              icon: Icon(Icons.cloud, size: 24),
               text: 'Weather',
             ),
           ],
