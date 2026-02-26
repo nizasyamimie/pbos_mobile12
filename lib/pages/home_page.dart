@@ -11,7 +11,7 @@ import '../shared/models/weather_model.dart';
 import '../model/flight_model.dart';
 import '../services/auth_service.dart';
 import '../services/firestore_service.dart';
-import 'admin/manage_booking_flight/paragliding_schedule.dart';
+import 'customer/paragliding_schedule.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});

@@ -4,9 +4,10 @@ import 'manage_customer/manage_customers_screen.dart';
 import 'manage_pilot/manage_pilots_screen.dart';
 import 'manage_equipment/manage_equipment_screen.dart';
 import 'manage_report/reports_screen.dart';
-import 'manage_booking_flight/manage_flight_events_screen.dart';
+import 'manage_cflightEvent/manage_flight_events_screen.dart';
 import 'manage_booking_flight/slot_management_screen.dart';
 import '../../services/weather_screen.dart';
+import 'operations_screen.dart';
 
 class AdminDashboard extends StatefulWidget {
   const AdminDashboard({Key? key}) : super(key: key);
@@ -20,7 +21,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
   int _selectedIndex = 0;
 
   final List<Widget> _screens = [
-    const ManageCustomersScreen(), // Index 0 will be handled specially for Operations
+    const OperationsScreen(), // Index 0 will be handled specially for Operations
     const ManageCustomersScreen(),
     const ManagePilotsScreen(),
     const ManageEquipmentScreen(),

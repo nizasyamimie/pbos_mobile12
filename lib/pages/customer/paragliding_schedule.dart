@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:table_calendar/table_calendar.dart';
-import '../../../model/slot_model.dart';
-import '../../../services/slot_service.dart';
+import '../../model/slot_model.dart';
+import '../../services/slot_service.dart';
 import 'booking_screen.dart';
 
 class ParaglidingScheduleScreen extends StatefulWidget {

@@ -5,7 +5,7 @@ import '../../../model/flight_event_model.dart';
 import '../../../services/slot_service.dart';
 import '../../../model/slot_model.dart';
 import 'flight_event_detail_screen.dart';
-import 'booking_detail_screen.dart';
+import '../manage_booking_flight/booking_detail_screen.dart';
 
 class ManageFlightEventsScreen extends StatefulWidget {
   const ManageFlightEventsScreen({Key? key}) : super(key: key);

@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'dart:io';
-import '../../../model/slot_model.dart';
-import '../../../services/booking_service.dart';
-import '../../../services/slot_service.dart';
-import '../../../services/auth_service.dart';
+import '../../model/slot_model.dart';
+import '../../services/booking_service.dart';
+import '../../services/slot_service.dart';
+import '../../services/auth_service.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 
 class BookingScreen extends StatefulWidget {

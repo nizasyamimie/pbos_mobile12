@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
+import 'manage_booking_flight/calendarANDpending.dart';
+import 'manage_cflightEvent/manage_flight_events_screen.dart';
 import '../../services/weather_screen.dart';
-import 'manage_booking_flight/manage_flight_events_screen.dart';
-import 'manage_booking_flight/slot_management_screen.dart';
-import 'manage_booking_flight/manage_pending_bookings_screen.dart';
 
 class OperationsScreen extends StatefulWidget {
   const OperationsScreen({super.key});
@@ -18,7 +17,7 @@ class _OperationsScreenState extends State<OperationsScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 4, vsync: this);
+    _tabController = TabController(length: 3, vsync: this);
   }
 
   @override
@@ -39,24 +38,20 @@ class _OperationsScreenState extends State<OperationsScreen>
           indicatorColor: Colors.white,
           labelColor: Colors.white,
           unselectedLabelColor: Colors.white70,
-          isScrollable: true,
-          indicatorWeight: 3.0,
-          labelPadding: const EdgeInsets.symmetric(horizontal: 12.0),
+          isScrollable: false,  
+          indicatorWeight: 2.0,
+          labelPadding: const EdgeInsets.symmetric(horizontal: 8.0),
           tabs: const [
             Tab(
-              icon: Icon(Icons.calendar_today, size: 24),
-              text: 'Calendar',
-            ),
-            Tab(
-              icon: Icon(Icons.book_online, size: 24),
+              icon: Icon(Icons.book_online, size: 20),
               text: 'Bookings',
             ),
             Tab(
-              icon: Icon(Icons.flight, size: 24),
+              icon: Icon(Icons.flight, size: 20),
               text: 'Events',
             ),
             Tab(
-              icon: Icon(Icons.cloud, size: 24),
+              icon: Icon(Icons.cloud, size: 20),
               text: 'Weather',
             ),
           ],
@@ -65,8 +60,7 @@ class _OperationsScreenState extends State<OperationsScreen>
       body: TabBarView(
         controller: _tabController,
         children: [
-          AdminSlotManagementScreen(),
-          ManagePendingBookingsScreen(),
+          CalendarAndPendingScreen(),
           ManageFlightEventsScreen(),
           WeatherScreen(),
         ],

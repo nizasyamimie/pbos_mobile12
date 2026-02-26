@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:table_calendar/table_calendar.dart';
 import '../../../model/slot_model.dart';
 import '../../../services/slot_service.dart';
-import 'booking_screen.dart';
+import '../../customer/booking_screen.dart';
 
 class CustomerSlotSelectionScreen extends StatefulWidget {
   const CustomerSlotSelectionScreen({Key? key}) : super(key: key);

@@ -5,7 +5,7 @@ import '../../shared/widgets/flight_card.dart';
 import '../model/flight_model.dart';
 import '../../services/auth_service.dart';
 import '../../services/firestore_service.dart';
-import '../pages/admin/manage_booking_flight/paragliding_schedule.dart';
+import '../pages/customer/paragliding_schedule.dart';
 
 class FlightsScreen extends StatefulWidget {
   const FlightsScreen({Key? key}) : super(key: key);
