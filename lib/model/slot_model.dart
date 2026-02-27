@@ -4,8 +4,7 @@ class Slot {
   final String id;
   final DateTime date;          // Date of the slot
   final String startTime;       // HH:mm format (e.g., "09:00")
-  final String endTime;         // HH:mm format (e.g., "10:00")
-  final int booked;             // Current number of bookings
+  final String endTime;         // HH:mm format (e.g., "10:00")// Current number of bookings
   final String status;          // "available", "pending", "full", "unavailable"
   final String? bookingId;      // Reference to Booking document (for reverse lookup)
   final Timestamp? createdAt;
@@ -16,7 +15,6 @@ class Slot {
     required this.date,
     required this.startTime,
     required this.endTime,
-    required this.booked,
     required this.status,
     this.bookingId,
     this.createdAt,
@@ -38,7 +36,6 @@ class Slot {
       'date': Timestamp.fromDate(date),
       'startTime': startTime,
       'endTime': endTime,
-      'booked': booked,
       'status': status,
       'bookingId': bookingId,
       'createdAt': createdAt ?? FieldValue.serverTimestamp(),
@@ -57,7 +54,6 @@ class Slot {
       date: date,
       startTime: data['startTime'] ?? '',
       endTime: data['endTime'] ?? '',
-      booked: (data['booked'] as int?) ?? 0,
       status: data['status'] ?? 'available',
       bookingId: data['bookingId'] as String?,
       createdAt: data['createdAt'] as Timestamp?,
@@ -83,7 +79,6 @@ class Slot {
       date: date ?? this.date,
       startTime: startTime ?? this.startTime,
       endTime: endTime ?? this.endTime,
-      booked: booked ?? this.booked,
       status: status ?? this.status,
       bookingId: bookingId ?? this.bookingId,
       createdAt: createdAt ?? this.createdAt,
@@ -92,5 +87,5 @@ class Slot {
   }
 
   @override
-  String toString() => 'Slot(id: $id, date: $date, time: $startTime-$endTime, booked: $booked, status: $status)';
+  String toString() => 'Slot(id: $id, date: $date, time: $startTime-$endTime, status: $status)';
 }

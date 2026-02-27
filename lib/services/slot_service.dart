@@ -200,7 +200,6 @@ class SlotService {
         transaction.update(
           _firestore.collection(_collectionName).doc(slotId),
           {
-            'booked': slot.booked + participants,
             'status': 'pending',
             'updatedAt': FieldValue.serverTimestamp(),
           },
@@ -272,58 +271,6 @@ class SlotService {
   await batch.commit();
 }
 
-
-  /// Auto-generate slots for a month using a template
-  /// templateSlots: List of maps with 'startTime', 'endTime', 'capacity'
-  Future<void> generateSlotsForMonth(int year, int month, List<Map<String, dynamic>> templateSlots) async {
-    try {
-      print('Starting slot generation for month: $month/$year with ${templateSlots.length} templates per day');
-      final startDate = DateTime(year, month, 1);
-      final endDate = DateTime(year, month + 1, 1).subtract(const Duration(days: 1));
-      final batch = _firestore.batch();
-      int batchCount = 0;
-      const int maxBatchSize = 400;
-
-      for (DateTime date = startDate; date.isBefore(endDate) || date.isAtSameMomentAs(endDate); date = date.add(const Duration(days: 1))) {
-        for (final template in templateSlots) {
-          final slotData = {
-            'date': Timestamp.fromDate(date),
-            'startTime': template['startTime'],
-            'endTime': template['endTime'],
-            'booked': 0,
-            'status': 'available',
-            'createdAt': FieldValue.serverTimestamp(),
-            'updatedAt': FieldValue.serverTimestamp(),
-          };
-
-          final docRef = _firestore.collection(_collectionName).doc();
-          batch.set(docRef, slotData);
-          batchCount++;
-
-          // Commit batch if it reaches the limit
-          if (batchCount >= maxBatchSize) {
-            print('Committing batch of $batchCount slots');
-            await batch.commit();
-            batchCount = 0;
-          }
-        }
-      }
-
-      // Commit remaining operations
-      if (batchCount > 0) {
-        print('Committing final batch of $batchCount slots');
-        await batch.commit();
-      }
-
-      final daysInMonth = endDate.day;
-      print('Successfully generated ${daysInMonth * templateSlots.length} slots for ${DateTime(year, month).toString().split(' ')[0].substring(0, 7)}');
-    } catch (e) {
-      print('Error generating slots for month $month/$year: $e');
-      throw Exception('Failed to generate slots for month $month/$year: $e');
-    }
-  }
- 
-
   /// Get the latest slot date in Firestore
   /// Returns null if no slots exist
   Future<DateTime?> getLatestSlotDate() async {
@@ -360,122 +307,6 @@ class SlotService {
     } catch (e) {
       print('Error counting future slots: $e');
       throw Exception('Failed to count future slots: $e');
-    }
-  }
-
-  /// Maintain future slots using rolling window strategy
-  /// Ensures 90-180 days of slots are always available
-  /// templateSlots: List of maps with 'startTime', 'endTime'
-  Future<void> maintainFutureSlots(List<Map<String, dynamic>> templateSlots) async {
-    try {
-      final now = DateTime.now();
-      final today = DateTime(now.year, now.month, now.day); // Start of today
-
-      // Define the rolling window: 90-180 days ahead
-      const minDaysAhead = 90;
-      const maxDaysAhead = 180;
-
-      final minDate = today.add(const Duration(days: minDaysAhead));
-      final maxDate = today.add(const Duration(days: maxDaysAhead));
-
-      print('Checking slot availability from ${minDate.toString().split(' ')[0]} to ${maxDate.toString().split(' ')[0]}');
-
-      // Get latest slot date
-      final latestSlotDate = await getLatestSlotDate();
-      print('Latest slot date in database: ${latestSlotDate?.toString().split(' ')[0] ?? 'None'}');
-
-      // Determine generation start date
-      DateTime generationStartDate;
-      if (latestSlotDate == null) {
-        // No slots exist, start from today
-        generationStartDate = today;
-        print('No existing slots found, starting generation from today');
-      } else if (latestSlotDate.isBefore(minDate)) {
-        // Latest slot is before minimum window, start from day after latest
-        generationStartDate = latestSlotDate.add(const Duration(days: 1));
-        print('Latest slot is before minimum window, starting from ${generationStartDate.toString().split(' ')[0]}');
-      } else {
-        // Check if we have enough slots in the window
-        final slotsInWindow = await countFutureSlots(minDate, maxDate);
-        final expectedSlotsInWindow = (maxDate.difference(minDate).inDays + 1) * templateSlots.length;
-
-        print('Found $slotsInWindow slots in window, expected $expectedSlotsInWindow');
-
-        if (slotsInWindow >= expectedSlotsInWindow * 0.8) { // 80% coverage is sufficient
-          print('Sufficient slots available, no generation needed');
-          return;
-        }
-
-        // Need more slots, start from day after latest
-        generationStartDate = latestSlotDate.add(const Duration(days: 1));
-        print('Insufficient slots, starting generation from ${generationStartDate.toString().split(' ')[0]}');
-      }
-
-      // Generate slots up to maxDate
-      final generationEndDate = maxDate;
-      final daysToGenerate = generationEndDate.difference(generationStartDate).inDays + 1;
-
-      if (daysToGenerate <= 0) {
-        print('No days need generation');
-        return;
-      }
-
-      print('Generating slots for $daysToGenerate days (${daysToGenerate * templateSlots.length} total slots)');
-
-      // Generate in batches to avoid Firestore limits
-      const int maxBatchSize = 400;
-      var batch = _firestore.batch();
-      int batchCount = 0;
-      int totalGenerated = 0;
-
-      for (DateTime date = generationStartDate;
-           date.isBefore(generationEndDate) || date.isAtSameMomentAs(generationEndDate);
-           date = date.add(const Duration(days: 1))) {
-
-        // Skip if slots already exist for this date (duplicate prevention)
-        final existingSlots = await getSlotsByDate(date);
-        if (existingSlots.isNotEmpty) {
-          print('Slots already exist for ${date.toString().split(' ')[0]}, skipping');
-          continue;
-        }
-
-        for (final template in templateSlots) {
-          final slotData = {
-            'date': Timestamp.fromDate(date),
-            'startTime': template['startTime'],
-            'endTime': template['endTime'],
-            'booked': 0,
-            'status': 'available',
-            'createdAt': FieldValue.serverTimestamp(),
-            'updatedAt': FieldValue.serverTimestamp(),
-          };
-
-          final docRef = _firestore.collection(_collectionName).doc();
-          batch.set(docRef, slotData);
-          batchCount++;
-          totalGenerated++;
-
-          // Commit batch if it reaches the limit
-          if (batchCount >= maxBatchSize) {
-            print('Committing batch of $batchCount slots');
-            await batch.commit();
-            batch = _firestore.batch(); // Create new batch
-            batchCount = 0;
-          }
-        }
-      }
-
-      // Commit remaining operations
-      if (batchCount > 0) {
-        print('Committing final batch of $batchCount slots');
-        await batch.commit();
-      }
-
-      print('Successfully maintained future slots: generated $totalGenerated new slots');
-
-    } catch (e) {
-      print('Error maintaining future slots: $e');
-      throw Exception('Failed to maintain future slots: $e');
     }
   }
 

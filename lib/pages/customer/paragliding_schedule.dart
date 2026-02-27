@@ -298,14 +298,6 @@ class SlotCard extends StatelessWidget {
                       size: 20,
                       color: Colors.grey.shade600,
                     ),
-                    const SizedBox(width: 8),
-                    Text(
-                      'Booked: ${slot.booked}',
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: Colors.grey.shade700,
-                      ),
-                    ),
                   ],
                 ),
               ],

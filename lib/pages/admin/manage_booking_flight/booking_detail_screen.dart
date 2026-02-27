@@ -193,7 +193,6 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                     Text('Customer: ${_booking!.name}'),
                     Text('Email: ${_booking!.email}'),
                     Text('Phone: ${_booking!.phone}'),
-                    Text('Participants: ${_booking!.participants}'),
                   ],
                 ),
               ),

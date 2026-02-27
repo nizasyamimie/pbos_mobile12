@@ -108,7 +108,6 @@ class _BookingScreenState extends State<BookingScreen> {
         name: _nameController.text.trim(),
         email: _emailController.text.trim(),
         phone: _phoneController.text.trim(),
-        participants: _participantCount,
         paymentProofUrl: paymentProofUrl,
       );
 

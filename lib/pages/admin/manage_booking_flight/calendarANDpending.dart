@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart'; 
-import 'manage_pending_bookings_screen.dart';
+import 'card_pending_screen.dart';
 import 'slot_management_screen.dart'; 
 
 class CalendarAndPendingScreen extends StatefulWidget {

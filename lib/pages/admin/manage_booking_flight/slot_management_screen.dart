@@ -105,20 +105,8 @@ class _AdminSlotManagementScreenState extends State<AdminSlotManagementScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Slot Management'),
-        backgroundColor: Colors.blue.shade700,
-        foregroundColor: Colors.white,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.add),
-            onPressed: _generateSlotsForDate,
-            tooltip: 'Generate slots for selected date',
-          ),
-        ],
-      ),
-      body: Column(
+    return Column(
+      
         children: [
           SizedBox(
             height: 400,
@@ -220,14 +208,6 @@ class _AdminSlotManagementScreenState extends State<AdminSlotManagementScreen> {
                                       ],
                                     ],
                                   ),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    'Booked: ${slot.booked}${slot.bookingId != null ? ' (Booked)' : ''} | Status: ${slot.status}',
-                                    style: TextStyle(
-                                      color: Colors.grey[600],
-                                      fontSize: 14,
-                                    ),
-                                  ),
                                   const SizedBox(height: 16),
                                   SizedBox(
                                     width: double.infinity,
@@ -292,14 +272,15 @@ class _AdminSlotManagementScreenState extends State<AdminSlotManagementScreen> {
                               ),
                             ),
                           );
+                        
+                      
+        
                         },
                       ),
           ),
         ],
-      ),
-    );
-  }
-
+      );
+  }   
   void _showDeleteConfirmation(String slotId) {
     showDialog(
       context: context,

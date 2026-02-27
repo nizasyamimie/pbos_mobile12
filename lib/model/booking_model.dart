@@ -7,7 +7,6 @@ class Booking {
   final String name;             // Customer name
   final String email;            // Customer email
   final String phone;            // Customer phone
-  final int participants;        // Number of participants
   final String? paymentProofUrl; // URL to payment proof image in Storage
   final String status;           // "pending_payment", "pending_approval", "approved", "rejected"
   final Timestamp createdAt;
@@ -23,7 +22,6 @@ class Booking {
     required this.name,
     required this.email,
     required this.phone,
-    required this.participants,
     this.paymentProofUrl,
     required this.status,
     required this.createdAt,
@@ -51,7 +49,6 @@ class Booking {
       'name': name,
       'email': email,
       'phone': phone,
-      'participants': participants,
       'paymentProofUrl': paymentProofUrl,
       'status': status,
       'createdAt': createdAt,
@@ -73,9 +70,8 @@ class Booking {
       name: data['name'] ?? '',
       email: data['email'] ?? '',
       phone: data['phone'] ?? '',
-      participants: (data['participants'] as int?) ?? 0,
       paymentProofUrl: data['paymentProofUrl'] as String?,
-      status: data['status'] ?? 'pending_payment',
+      status: data['status'] ?? 'pending_approval',
       createdAt: data['createdAt'] as Timestamp? ?? Timestamp.now(),
       approvedAt: data['approvedAt'] as Timestamp?,
       approvedBy: data['approvedBy'] as String?,
@@ -92,7 +88,6 @@ class Booking {
     String? name,
     String? email,
     String? phone,
-    int? participants,
     String? paymentProofUrl,
     String? status,
     Timestamp? createdAt,
@@ -108,7 +103,6 @@ class Booking {
       name: name ?? this.name,
       email: email ?? this.email,
       phone: phone ?? this.phone,
-      participants: participants ?? this.participants,
       paymentProofUrl: paymentProofUrl ?? this.paymentProofUrl,
       status: status ?? this.status,
       createdAt: createdAt ?? this.createdAt,
@@ -120,5 +114,5 @@ class Booking {
   }
 
   @override
-  String toString() => 'Booking(id: $id, slotId: $slotId, name: $name, participants: $participants, status: $status)';
+  String toString() => 'Booking(id: $id, slotId: $slotId, name: $name, status: $status)';
 }

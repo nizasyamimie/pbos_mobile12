@@ -146,6 +146,7 @@ class _BookingCardState extends State<_BookingCard> {
                 children: [
                   const Icon(Icons.access_time, size: 16, color: Colors.grey),
                   const SizedBox(width: 4),
+                  const Text('1 Participant'),
                   Text(
                     _slot != null
                         ? '${_slot!.startTime} - ${_slot!.endTime}'
@@ -169,7 +170,6 @@ class _BookingCardState extends State<_BookingCard> {
                 children: [
                   const Icon(Icons.group, size: 16, color: Colors.grey),
                   const SizedBox(width: 4),
-                  Text('${widget.booking.participants} participants'),
                 ],
               ),
               // Payment proof indicator

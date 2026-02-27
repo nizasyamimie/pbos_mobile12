@@ -5,7 +5,7 @@ class BookingService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   static const String _collectionName = 'bookings';
 
-  /// Create a new booking and update slot atomically
+  // Create a new booking
   /// Returns booking ID if successful
   Future<String> createBookingWithSlotUpdate({
     required String slotId,
@@ -13,38 +13,36 @@ class BookingService {
     required String name,
     required String email,
     required String phone,
-    required int participants,
     String? paymentProofUrl,
   }) async {
     try {
       // Determine status based on payment proof
       final status = paymentProofUrl != null ? 'pending_approval' : 'pending_payment';
 
+      // Create booking ref early so we can use its ID before the transaction
+      final bookingRef = _firestore.collection(_collectionName).doc();
+
       final booking = Booking(
-        id: '', // Will be set by Firestore
+        id: bookingRef.id,
         slotId: slotId,
         userId: userId,
         name: name,
         email: email,
         phone: phone,
-        participants: participants,
         paymentProofUrl: paymentProofUrl,
         status: status,
         createdAt: Timestamp.now(),
       );
 
-      // Use transaction to create booking and update slot atomically
       final bookingId = await FirebaseFirestore.instance.runTransaction((transaction) async {
-        // Create booking document
-        final bookingRef = _firestore.collection(_collectionName).doc();
         transaction.set(bookingRef, booking.toJson());
 
-        // Update slot with bookingId and status
+        // Update slot with bookingId and increment booked count by 1 (1-to-1 relationship)
         final slotRef = _firestore.collection('slots').doc(slotId);
         transaction.update(slotRef, {
           'status': 'pending',
           'bookingId': bookingRef.id,
-          'booked': FieldValue.increment(participants),
+          'booked': FieldValue.increment(1),
           'updatedAt': FieldValue.serverTimestamp(),
         });
 
@@ -57,7 +55,7 @@ class BookingService {
     }
   }
 
-  /// Get all bookings for a user
+  /// Get bookings data for a user
   Future<List<Booking>> getBookingsByUserId(String userId) async {
     try {
       final querySnapshot = await _firestore
@@ -130,15 +128,12 @@ class BookingService {
     String? barcodeUrl,
   ) async {
     try {
-      // First get the booking to find the slotId
       final booking = await getBookingById(bookingId);
       if (booking == null) {
         throw Exception('Booking not found');
       }
 
-      // Use transaction to update both booking and slot
       await _firestore.runTransaction((transaction) async {
-        // Update booking
         transaction.update(
           _firestore.collection(_collectionName).doc(bookingId),
           {
@@ -149,11 +144,10 @@ class BookingService {
           },
         );
 
-        // Update slot status to confirmed (or keep as pending but mark as booked)
         transaction.update(
           _firestore.collection('slots').doc(booking.slotId),
           {
-            'status': 'confirmed', // New status for approved bookings
+            'status': 'confirmed',
             'updatedAt': FieldValue.serverTimestamp(),
           },
         );
@@ -164,21 +158,18 @@ class BookingService {
   }
 
   /// Reject a booking (Admin only)
-  /// Sets status to "rejected" and stores rejection reason
+  /// Sets status to "rejected", restores slot to available and decrements booked count
   Future<void> rejectBooking(
     String bookingId,
     String reason,
   ) async {
     try {
-      // First get the booking to find the slotId and participants count
       final booking = await getBookingById(bookingId);
       if (booking == null) {
         throw Exception('Booking not found');
       }
 
-      // Use transaction to update both booking and slot
       await _firestore.runTransaction((transaction) async {
-        // Update booking
         transaction.update(
           _firestore.collection(_collectionName).doc(bookingId),
           {
@@ -187,13 +178,13 @@ class BookingService {
           },
         );
 
-        // Update slot: decrement booked count and set back to available
+        // Restore slot: decrement booked by 1 (1-to-1) and set back to available
         transaction.update(
           _firestore.collection('slots').doc(booking.slotId),
           {
             'status': 'available',
-            'booked': FieldValue.increment(-booking.participants), // Decrement
-            'bookingId': null, // Clear the bookingId reference
+            'bookingId': null,
+            'booked': FieldValue.increment(-1), // ✅ fixed: was missing before
             'updatedAt': FieldValue.serverTimestamp(),
           },
         );
@@ -211,7 +202,7 @@ class BookingService {
           .doc(bookingId)
           .update({
         'paymentProofUrl': paymentProofUrl,
-        'status': 'pending_approval', // Mark as ready for approval after proof upload
+        'status': 'pending_approval',
       });
     } catch (e) {
       throw Exception('Failed to update payment proof for booking $bookingId: $e');

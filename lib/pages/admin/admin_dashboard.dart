@@ -5,9 +5,8 @@ import 'manage_pilot/manage_pilots_screen.dart';
 import 'manage_equipment/manage_equipment_screen.dart';
 import 'manage_report/reports_screen.dart';
 import 'manage_cflightEvent/manage_flight_events_screen.dart';
-import 'manage_booking_flight/slot_management_screen.dart';
 import '../../services/weather_screen.dart';
-import 'operations_screen.dart';
+import 'manage_booking_flight/calendarANDpending.dart';
 
 class AdminDashboard extends StatefulWidget {
   const AdminDashboard({Key? key}) : super(key: key);
@@ -21,7 +20,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
   int _selectedIndex = 0;
 
   final List<Widget> _screens = [
-    const OperationsScreen(), // Index 0 will be handled specially for Operations
+    const ManageCustomersScreen(), // Index 0 will be handled specially for Operations
     const ManageCustomersScreen(),
     const ManagePilotsScreen(),
     const ManageEquipmentScreen(),
@@ -190,14 +189,14 @@ class OperationsBottomSheet extends StatelessWidget {
               _buildMenuButton(
                 context: context,
                 icon: Icons.event,
-                label: 'Events',
+                label: 'Bookings',
                 color: Colors.blue,
                 onTap: () {
                   Navigator.pop(context); // Close bottom sheet
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (context) => const ManageFlightEventsScreen(),
+                      builder: (context) => const CalendarAndPendingScreen(),
                     ),
                   );
                 },
@@ -206,14 +205,14 @@ class OperationsBottomSheet extends StatelessWidget {
               _buildMenuButton(
                 context: context,
                 icon: Icons.calendar_today,
-                label: 'Calendar',
+                label: 'Events',
                 color: Colors.green,
                 onTap: () {
                   Navigator.pop(context); // Close bottom sheet
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (context) => const AdminSlotManagementScreen(),
+                      builder: (context) => const ManageFlightEventsScreen(),
                     ),
                   );
                 },

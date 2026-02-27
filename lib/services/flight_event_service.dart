@@ -30,19 +30,19 @@ class FlightEventService {
         .toList();
   }
 
-  /// Get flight events by pilot
-  Stream<List<FlightEventModel>> getFlightEventsByPilot(String pilotId) {
-    return _firestore
-        .collection('flight_events')
+  /// Get flight events by pilot for pilot view their assigned flights
+  Stream<List<FlightEventModel>> getFlightEventsByPilot(String pilotId) { //STREAM MAKE ITS LIVE UPDATE, GETFLIGHTEVENTSBYPILOT METHOD NAME THAT ACCEPTS STRING pilotID */
+    return _firestore /**/ 
+        .collection('flight_events') /*points to the table*/ 
         .where('assignedPilotId', isEqualTo: pilotId)
-        .orderBy('scheduledDate', descending: false)
-        .snapshots()
+        .orderBy('scheduledDate', descending: false) /*sort the results */
+        .snapshots() /*the one that makes it a real-time stream */
         .map((snapshot) => snapshot.docs
             .map((doc) => FlightEventModel.fromFirestore(doc))
             .toList());
   }
 
-  /// Get flight event by ID
+  /// Get single flight event by ID
   Future<FlightEventModel?> getFlightEventById(String eventId) async {
     final doc = await _firestore.collection('flight_events').doc(eventId).get();
     if (!doc.exists) return null;
@@ -76,23 +76,6 @@ class FlightEventService {
       return FlightEventModel.fromFirestore(await docRef.get());
     } catch (e) {
       throw Exception('Failed to create flight event: $e');
-    }
-  }
-
-  /// Perform safety check
-  Future<void> performSafetyCheck({
-    required String eventId,
-    required Map<String, bool> safetyChecks, // weather, equipment, pilot
-    required SafetyStatus safetyStatus,
-  }) async {
-    try {
-      await _firestore.collection('flight_events').doc(eventId).update({
-        'safetyChecks': safetyChecks,
-        'safetyStatus': safetyStatus.name,
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
-    } catch (e) {
-      throw Exception('Failed to perform safety check: $e');
     }
   }
 

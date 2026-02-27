@@ -63,43 +63,6 @@ class _FlightEventDetailScreenState extends State<FlightEventDetailScreen> {
     }
   }
 
-  Future<void> _performSafetyCheck() async {
-    if (_event == null) return;
-
-    final safeCount = _safetyChecks.values.where((v) => v).length;
-    final safetyStatus = safeCount == 3 
-        ? SafetyStatus.safe 
-        : SafetyStatus.notSafe;
-
-    try {
-      await _flightEventService.performSafetyCheck(
-        eventId: widget.eventId,
-        safetyChecks: _safetyChecks,
-        safetyStatus: safetyStatus,
-      );
-
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            safetyStatus == SafetyStatus.safe
-                ? 'Flight is SAFE'
-                : 'Flight is NOT SAFE',
-          ),
-          backgroundColor: safetyStatus == SafetyStatus.safe
-              ? Colors.green
-              : Colors.red,
-        ),
-      );
-      _loadData();
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error: $e')),
-      );
-    }
-  }
-
   Future<void> _assignPilot(String? pilotId) async {
     if (pilotId == null) return;
 
@@ -375,11 +338,6 @@ class _FlightEventDetailScreenState extends State<FlightEventDetailScreen> {
                           ),
                         ),
                       ),
-                    const SizedBox(height: 8),
-                    ElevatedButton(
-                      onPressed: _performSafetyCheck,
-                      child: const Text('Perform Safety Check'),
-                    ),
                   ],
                 ),
               ),
