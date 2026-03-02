@@ -79,6 +79,8 @@ class _ManageFlightEventsScreenState extends State<ManageFlightEventsScreen> {
         return 'Weather Unsafe';
       case FlightStatus.cancelled:
         return 'Ready For Flight';
+      case FlightStatus.completed:
+        return 'Reschedule Pending Customer';
       default:
         return 'Unknown';
     }
