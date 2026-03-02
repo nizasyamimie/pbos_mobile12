@@ -135,7 +135,7 @@ class BookingService {
 
       await _firestore.runTransaction((transaction) async {
         transaction.update(
-          _firestore.collection(_collectionName).doc(bookingId),
+          _firestore.collection(_collectionName).doc(bookingId), //go to bookings table, get the document with bookingId
           {
             'status': 'approved',
             'approvedAt': FieldValue.serverTimestamp(),
@@ -144,8 +144,8 @@ class BookingService {
           },
         );
 
-        transaction.update(
-          _firestore.collection('slots').doc(booking.slotId),
+        transaction.update( //update below
+          _firestore.collection('slots').doc(booking.slotId),//go to slot table, find slot using booking.slotId
           {
             'status': 'confirmed',
             'updatedAt': FieldValue.serverTimestamp(),

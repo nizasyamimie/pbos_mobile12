@@ -4,7 +4,7 @@ import 'manage_customer/manage_customers_screen.dart';
 import 'manage_pilot/manage_pilots_screen.dart';
 import 'manage_equipment/manage_equipment_screen.dart';
 import 'manage_report/reports_screen.dart';
-import 'manage_cflightEvent/manage_flight_events_screen.dart';
+import 'manage_cflightEvent/main_flight_events_screen.dart';
 import '../../services/weather_screen.dart';
 import 'manage_booking_flight/calendarANDpending.dart';
 

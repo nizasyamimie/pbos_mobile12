@@ -6,6 +6,7 @@ import '../../../services/slot_service.dart';
 import '../../../model/booking_model.dart';
 import '../../../model/slot_model.dart';
 import '../../../services/auth_service.dart';
+import '../../../controller/booking_controller.dart';
 
 class BookingDetailScreen extends StatefulWidget {
   final String bookingId;
@@ -20,10 +21,7 @@ class BookingDetailScreen extends StatefulWidget {
 }
 
 class _BookingDetailScreenState extends State<BookingDetailScreen> {
-  final BookingService _bookingService = BookingService();
-  final FlightEventService _flightEventService = FlightEventService();
-  final SlotService _slotService = SlotService();
-  final AuthService _authService = AuthService();
+  late final BookingController _controller;
 
   Booking? _booking;
   Slot? _slot;
@@ -32,16 +30,21 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
   @override
   void initState() {
     super.initState();
+    _controller = BookingController(
+      bookingService: BookingService(),
+      slotService: SlotService(),
+      flightEventService: FlightEventService(),
+      authService: AuthService(),
+    );
     _loadData();
   }
 
   Future<void> _loadData() async {
     setState(() => _isLoading = true);
-
     try {
-      final booking = await _bookingService.getBookingById(widget.bookingId);
+      final booking = await _controller.bookingService.getBookingById(widget.bookingId);
       if (booking != null) {
-        final slot = await _slotService.getSlotById(booking.slotId);
+        final slot = await _controller.slotService.getSlotById(booking.slotId);
         setState(() {
           _booking = booking;
           _slot = slot;
@@ -49,9 +52,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error: $e')),
-      );
+      _showSnackBar('Error loading booking: $e');
     } finally {
       setState(() => _isLoading = false);
     }
@@ -59,52 +60,43 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
 
   Future<void> _approveBooking() async {
     if (_booking == null || _slot == null) return;
-
-    final user = _authService.currentUser;
-    if (user == null) return;
-
     try {
-      // Approve the booking
-      await _bookingService.approveBooking(
-        _booking!.id,
-        user.uid,
-        null, // barcodeUrl
-      );
-
-      // Create flight event with approved status
-      await _flightEventService.createFlightEvent(
-        slotId: _booking!.slotId,
-        bookingId: _booking!.id,
-        scheduledDate: _slot!.date,
-        timeRange: '${_slot!.startTime} - ${_slot!.endTime}',
-        customerIds: [_booking!.userId], // Add customer ID
-      );
-
+      await _controller.approveBooking(_booking!, _slot!);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Booking approved successfully')),
-      );
+      _showSnackBar('Booking approved successfully');
       Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error: $e')),
-      );
+      _showSnackBar('Error: $e');
     }
   }
 
   Future<void> _rejectBooking() async {
-    final reasonController = TextEditingController();
+    if (_booking == null) return;
 
-    final result = await showDialog<String>(
+    final reason = await _showRejectionDialog();
+    if (reason == null || reason.isEmpty) return;
+
+    try {
+      await _controller.rejectBooking(_booking!, reason);
+      if (!mounted) return;
+      _showSnackBar('Booking rejected');
+      Navigator.pop(context);
+    } catch (e) {
+      if (!mounted) return;
+      _showSnackBar('Error: $e');
+    }
+  }
+
+  Future<String?> _showRejectionDialog() {
+    final reasonController = TextEditingController();
+    return showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Reject Booking'),
         content: TextField(
           controller: reasonController,
-          decoration: const InputDecoration(
-            labelText: 'Rejection Reason',
-          ),
+          decoration: const InputDecoration(labelText: 'Rejection Reason'),
           maxLines: 3,
         ),
         actions: [
@@ -119,29 +111,12 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
         ],
       ),
     );
+  }
 
-    if (result != null && result.isNotEmpty) {
-      try {
-        await _bookingService.rejectBooking(
-          _booking!.id,
-          result,
-        );
-
-        // Make slot available again
-        await _slotService.updateSlotStatus(_booking!.slotId, 'available');
-
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Booking rejected')),
-        );
-        Navigator.pop(context);
-      } catch (e) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e')),
-        );
-      }
-    }
+  void _showSnackBar(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
   }
 
   @override
@@ -170,90 +145,89 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Booking Info
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Booking Date: ${DateFormat('MMM dd, yyyy').format(_booking!.createdAt.toDate())}',
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    if (_slot != null) ...[
-                      Text('Scheduled Date: ${DateFormat('MMM dd, yyyy').format(_slot!.date)}'),
-                      Text('Time: ${_slot!.startTime} - ${_slot!.endTime}'),
-                    ],
-                    Text('Status: ${_booking!.status}'),
-                    Text('Customer: ${_booking!.name}'),
-                    Text('Email: ${_booking!.email}'),
-                    Text('Phone: ${_booking!.phone}'),
-                  ],
-                ),
-              ),
-            ),
+            _buildBookingInfoCard(),
             const SizedBox(height: 16),
-
-            // Payment Proof
-            if (_booking!.paymentProofUrl != null)
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Payment Proof',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Image.network(_booking!.paymentProofUrl!),
-                    ],
-                  ),
-                ),
-              ),
-
+            if (_booking!.paymentProofUrl != null) _buildPaymentProofCard(),
             const SizedBox(height: 16),
-
-            // Actions
-            Row(
-              children: [
-                Expanded(
-                  child: ElevatedButton.icon(
-                    onPressed: _approveBooking,
-                    icon: const Icon(Icons.check),
-                    label: const Text('Approve'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.green,
-                      foregroundColor: Colors.white,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: ElevatedButton.icon(
-                    onPressed: _rejectBooking,
-                    icon: const Icon(Icons.cancel),
-                    label: const Text('Reject'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.red,
-                      foregroundColor: Colors.white,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+            _buildActionButtons(),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildBookingInfoCard() {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Booking Date: ${DateFormat('MMM dd, yyyy').format(_booking!.createdAt.toDate())}',
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            if (_slot != null) ...[
+              Text('Scheduled Date: ${DateFormat('MMM dd, yyyy').format(_slot!.date)}'),
+              Text('Time: ${_slot!.startTime} - ${_slot!.endTime}'),
+            ],
+            Text('Status: ${_booking!.status}'),
+            Text('Customer: ${_booking!.name}'),
+            Text('Email: ${_booking!.email}'),
+            Text('Phone: ${_booking!.phone}'),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPaymentProofCard() {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Payment Proof',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            Image.network(_booking!.paymentProofUrl!),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildActionButtons() {
+    return Row(
+      children: [
+        Expanded(
+          child: ElevatedButton.icon(
+            onPressed: _approveBooking,
+            icon: const Icon(Icons.check),
+            label: const Text('Approve'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.green,
+              foregroundColor: Colors.white,
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: ElevatedButton.icon(
+            onPressed: _rejectBooking,
+            icon: const Icon(Icons.cancel),
+            label: const Text('Reject'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

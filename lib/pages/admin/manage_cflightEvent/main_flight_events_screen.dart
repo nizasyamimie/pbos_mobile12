@@ -39,6 +39,7 @@ class _ManageFlightEventsScreenState extends State<ManageFlightEventsScreen> {
                     decoration: const InputDecoration(
                       labelText: 'Filter by Status',
                       border: OutlineInputBorder(),
+                      
                     ),
                     items: [
                       const DropdownMenuItem(
@@ -73,13 +74,11 @@ class _ManageFlightEventsScreenState extends State<ManageFlightEventsScreen> {
   String _getStatusLabel(FlightStatus status) {
     switch (status) {
       case FlightStatus.approved:
-        return 'Ready for Flight';
+        return 'Check Weather';
       case FlightStatus.rescheduled:
-        return 'Rescheduled';
+        return 'Weather Unsafe';
       case FlightStatus.cancelled:
-        return 'Cancelled';
-      case FlightStatus.completed:
-        return 'Completed';
+        return 'Ready For Flight';
       default:
         return 'Unknown';
     }
