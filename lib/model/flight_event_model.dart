@@ -2,6 +2,10 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 enum FlightStatus {
   pending,
+  weatherCheck,
+  weatherUnsafe,
+  readyForAssignment,
+  reschedulePendingCustomer,
   approved,
   rescheduled,
   cancelled,
@@ -21,6 +25,7 @@ class FlightEventModel {
   final String timeRange;
   final List<String> customerIds; // List of customer UIDs
   final String? assignedPilotId; // Pilot UID
+  final List<String> assignedEquipmentIds;
   final SafetyStatus? safetyStatus;
   final Map<String, bool>? safetyChecks; // weather, equipment, pilot availability
   final FlightStatus status;
@@ -39,6 +44,7 @@ class FlightEventModel {
     required this.timeRange,
     required this.customerIds,
     this.assignedPilotId,
+    this.assignedEquipmentIds = const [],
     this.safetyStatus,
     this.safetyChecks,
     this.status = FlightStatus.pending,
@@ -53,6 +59,7 @@ class FlightEventModel {
   bool get isApproved => status == FlightStatus.approved;
   bool get isSafe => safetyStatus == SafetyStatus.safe;
   bool get hasPilot => assignedPilotId != null && assignedPilotId!.isNotEmpty;
+  bool get hasEquipment => assignedEquipmentIds.isNotEmpty;
 
   Map<String, dynamic> toJson() {
     return {
@@ -62,6 +69,7 @@ class FlightEventModel {
       'timeRange': timeRange,
       'customerIds': customerIds,
       'assignedPilotId': assignedPilotId,
+      'assignedEquipmentIds': assignedEquipmentIds,
       'safetyStatus': safetyStatus?.name,
       'safetyChecks': safetyChecks,
       'status': status.name,
@@ -104,6 +112,7 @@ class FlightEventModel {
       timeRange: data['timeRange'] ?? '',
       customerIds: List<String>.from(data['customerIds'] ?? []),
       assignedPilotId: data['assignedPilotId'] as String?,
+      assignedEquipmentIds: List<String>.from(data['assignedEquipmentIds'] ?? []),
       safetyStatus: safetyStatus,
       safetyChecks: data['safetyChecks'] != null
           ? Map<String, bool>.from(data['safetyChecks'])
@@ -126,6 +135,7 @@ class FlightEventModel {
     String? timeRange,
     List<String>? customerIds,
     String? assignedPilotId,
+    List<String>? assignedEquipmentIds,
     SafetyStatus? safetyStatus,
     Map<String, bool>? safetyChecks,
     FlightStatus? status,
@@ -144,6 +154,7 @@ class FlightEventModel {
       timeRange: timeRange ?? this.timeRange,
       customerIds: customerIds ?? this.customerIds,
       assignedPilotId: assignedPilotId ?? this.assignedPilotId,
+      assignedEquipmentIds: assignedEquipmentIds ?? this.assignedEquipmentIds,
       safetyStatus: safetyStatus ?? this.safetyStatus,
       safetyChecks: safetyChecks ?? this.safetyChecks,
       status: status ?? this.status,

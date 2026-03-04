@@ -2,10 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../../services/flight_event_service.dart';
 import '../../../model/flight_event_model.dart';
-import '../../../services/slot_service.dart';
-import '../../../model/slot_model.dart';
 import 'flight_event_detail_screen.dart';
-import '../manage_booking_flight/booking_detail_screen.dart';
 
 class ManageFlightEventsScreen extends StatefulWidget {
   const ManageFlightEventsScreen({Key? key}) : super(key: key);
@@ -16,8 +13,14 @@ class ManageFlightEventsScreen extends StatefulWidget {
 
 class _ManageFlightEventsScreenState extends State<ManageFlightEventsScreen> {
   final FlightEventService _flightEventService = FlightEventService();
-  final SlotService _slotService = SlotService();
   FlightStatus? _filterStatus;
+
+  static const List<FlightStatus> _manageStatuses = [
+    FlightStatus.weatherCheck,
+    FlightStatus.weatherUnsafe,
+    FlightStatus.readyForAssignment,
+    FlightStatus.reschedulePendingCustomer,
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -31,74 +34,28 @@ class _ManageFlightEventsScreenState extends State<ManageFlightEventsScreen> {
         children: [
           Padding(
             padding: const EdgeInsets.all(16),
-            child: Row(
-              children: [
-                Expanded(
-                  child: DropdownButtonFormField<FlightStatus?>(
-                    value: _filterStatus,
-                    decoration: const InputDecoration(
-                      labelText: 'Filter by Status',
-                      border: OutlineInputBorder(),
-                      
-                    ),
-                    items: [
-                      const DropdownMenuItem(
-                        value: null,
-                        child: Text('All Events'),
-                      ),
-                      ...[FlightStatus.approved, FlightStatus.rescheduled, FlightStatus.cancelled, FlightStatus.completed].map((status) {
-                        return DropdownMenuItem(
-                          value: status,
-                          child: Text(_getStatusLabel(status)),
-                        );
-                      }),
-                    ],
-                    onChanged: (value) {
-                      setState(() {
-                        _filterStatus = value;
-                      });
-                    },
+            child: DropdownButtonFormField<FlightStatus?>(
+              value: _filterStatus,
+              decoration: const InputDecoration(
+                labelText: 'Filter by Status',
+                border: OutlineInputBorder(),
+              ),
+              items: [
+                const DropdownMenuItem(value: null, child: Text('All Manage States')),
+                ..._manageStatuses.map(
+                  (status) => DropdownMenuItem(
+                    value: status,
+                    child: Text(_getStatusLabel(status)),
                   ),
                 ),
               ],
+              onChanged: (value) => setState(() => _filterStatus = value),
             ),
           ),
-          Expanded(
-            child: _buildFlightEventsView(),
-          ),
+          Expanded(child: _buildFlightEventsView()),
         ],
       ),
     );
-  }
-
-  String _getStatusLabel(FlightStatus status) {
-    switch (status) {
-      case FlightStatus.approved:
-        return 'Check Weather';
-      case FlightStatus.rescheduled:
-        return 'Weather Unsafe';
-      case FlightStatus.cancelled:
-        return 'Ready For Flight';
-      case FlightStatus.completed:
-        return 'Reschedule Pending Customer';
-      default:
-        return 'Unknown';
-    }
-  }
-
-  Color _getStatusColor(FlightStatus status) {
-    switch (status) {
-      case FlightStatus.pending:
-        return Colors.orange;
-      case FlightStatus.approved:
-        return Colors.green;
-      case FlightStatus.rescheduled:
-        return Colors.blue;
-      case FlightStatus.cancelled:
-        return Colors.red;
-      case FlightStatus.completed:
-        return Colors.grey;
-    }
   }
 
   Widget _buildFlightEventsView() {
@@ -110,22 +67,19 @@ class _ManageFlightEventsScreenState extends State<ManageFlightEventsScreen> {
         }
 
         if (snapshot.hasError) {
-          return Center(
-            child: Text('Error: ${snapshot.error}'),
-          );
+          return Center(child: Text('Error: ${snapshot.error}'));
         }
 
-        final events = snapshot.data ?? [];
-        // Filter to only show approved events
-        final approvedEvents = events.where((e) => e.status == FlightStatus.approved).toList();
+        final events = (snapshot.data ?? [])
+            .where((e) => _manageStatuses.contains(e.status))
+            .toList();
+
         final filteredEvents = _filterStatus == null
-            ? approvedEvents
-            : approvedEvents.where((e) => e.status == _filterStatus).toList();
+            ? events
+            : events.where((e) => e.status == _filterStatus).toList();
 
         if (filteredEvents.isEmpty) {
-          return const Center(
-            child: Text('No flight events found'),
-          );
+          return const Center(child: Text('No flight events found in manage states'));
         }
 
         return ListView.builder(
@@ -138,9 +92,7 @@ class _ManageFlightEventsScreenState extends State<ManageFlightEventsScreen> {
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (context) => FlightEventDetailScreen(
-                      eventId: event.id,
-                    ),
+                    builder: (context) => FlightEventDetailScreen(eventId: event.id),
                   ),
                 );
               },
@@ -150,16 +102,28 @@ class _ManageFlightEventsScreenState extends State<ManageFlightEventsScreen> {
       },
     );
   }
+
+  String _getStatusLabel(FlightStatus status) {
+    switch (status) {
+      case FlightStatus.weatherCheck:
+        return 'Weather Check';
+      case FlightStatus.weatherUnsafe:
+        return 'Weather Unsafe';
+      case FlightStatus.readyForAssignment:
+        return 'Ready for Assignment';
+      case FlightStatus.reschedulePendingCustomer:
+        return 'Reschedule Pending Customer';
+      default:
+        return status.name;
+    }
+  }
 }
 
 class _FlightEventCard extends StatelessWidget {
   final FlightEventModel event;
   final VoidCallback onTap;
 
-  const _FlightEventCard({
-    required this.event,
-    required this.onTap,
-  });
+  const _FlightEventCard({required this.event, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -177,16 +141,10 @@ class _FlightEventCard extends StatelessWidget {
                 children: [
                   Text(
                     DateFormat('MMM dd, yyyy').format(event.scheduledDate),
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                    ),
+                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                   ),
                   Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                     decoration: BoxDecoration(
                       color: _getStatusColor(event.status).withOpacity(0.2),
                       borderRadius: BorderRadius.circular(20),
@@ -205,31 +163,9 @@ class _FlightEventCard extends StatelessWidget {
               const SizedBox(height: 8),
               Text('Time: ${event.timeRange}'),
               Text('Customers: ${event.customerIds.length}'),
-              if (event.assignedPilotId != null)
-                Text('Pilot Assigned: Yes'),
-              if (event.safetyStatus != null)
-                Row(
-                  children: [
-                    Icon(
-                      event.safetyStatus == SafetyStatus.safe
-                          ? Icons.check_circle
-                          : Icons.cancel,
-                      color: event.safetyStatus == SafetyStatus.safe
-                          ? Colors.green
-                          : Colors.red,
-                      size: 16,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      'Safety: ${event.safetyStatus!.name.toUpperCase()}',
-                      style: TextStyle(
-                        color: event.safetyStatus == SafetyStatus.safe
-                            ? Colors.green
-                            : Colors.red,
-                      ),
-                    ),
-                  ],
-                ),
+              if (event.assignedPilotId != null) const Text('Pilot Assigned: Yes'),
+              if (event.assignedEquipmentIds.isNotEmpty)
+                Text('Equipment Assigned: ${event.assignedEquipmentIds.length}'),
             ],
           ),
         ),
@@ -239,16 +175,16 @@ class _FlightEventCard extends StatelessWidget {
 
   Color _getStatusColor(FlightStatus status) {
     switch (status) {
-      case FlightStatus.approved:
-        return Colors.green;
-      case FlightStatus.rescheduled:
-        return Colors.blue;
-      case FlightStatus.cancelled:
-        return Colors.red;
-      case FlightStatus.completed:
-        return Colors.grey;
+      case FlightStatus.weatherCheck:
+        return Colors.teal;
+      case FlightStatus.weatherUnsafe:
+        return Colors.deepOrange;
+      case FlightStatus.readyForAssignment:
+        return Colors.indigo;
+      case FlightStatus.reschedulePendingCustomer:
+        return Colors.amber;
       default:
-        return Colors.black;
+        return Colors.grey;
     }
   }
 }

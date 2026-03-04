@@ -2,9 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../../services/flight_event_service.dart';
 import '../../../services/pilot_service.dart';
+import '../../../services/equipment_service.dart';
 import '../../../model/flight_event_model.dart';
 import '../../../model/pilot_model.dart';
-import '../../../services/auth_service.dart';
+import '../../../model/equipment_model.dart';
 
 class FlightEventDetailScreen extends StatefulWidget {
   final String eventId;
@@ -21,10 +22,11 @@ class FlightEventDetailScreen extends StatefulWidget {
 class _FlightEventDetailScreenState extends State<FlightEventDetailScreen> {
   final FlightEventService _flightEventService = FlightEventService();
   final PilotService _pilotService = PilotService();
-  final AuthService _authService = AuthService();
+  final EquipmentService _equipmentService = EquipmentService();
 
   FlightEventModel? _event;
   List<PilotModel> _availablePilots = [];
+  List<EquipmentModel> _availableEquipment = [];
   bool _isLoading = true;
 
   final Map<String, bool> _safetyChecks = {
@@ -41,25 +43,43 @@ class _FlightEventDetailScreenState extends State<FlightEventDetailScreen> {
 
   Future<void> _loadData() async {
     setState(() => _isLoading = true);
-    
+
     try {
       final event = await _flightEventService.getFlightEventById(widget.eventId);
       final pilots = await _pilotService.getActivePilots();
-      
+      final equipment = await _equipmentService.getActiveEquipment();
+
       setState(() {
         _event = event;
         _availablePilots = pilots;
+        _availableEquipment = equipment;
         if (event?.safetyChecks != null) {
           _safetyChecks.addAll(event!.safetyChecks!);
         }
       });
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error: $e')),
-      );
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
     } finally {
       setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _saveWeatherDecision(bool isSafe) async {
+    try {
+      _safetyChecks['weather'] = isSafe;
+      await _flightEventService.updateSafetyChecks(
+        eventId: widget.eventId,
+        checks: _safetyChecks,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Weather marked as ${isSafe ? 'SAFE' : 'UNSAFE'}')),
+      );
+      _loadData();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
     }
   }
 
@@ -67,44 +87,32 @@ class _FlightEventDetailScreenState extends State<FlightEventDetailScreen> {
     if (pilotId == null) return;
 
     try {
-      await _flightEventService.assignPilot(
-        eventId: widget.eventId,
-        pilotId: pilotId,
-      );
+      await _flightEventService.assignPilot(eventId: widget.eventId, pilotId: pilotId);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Pilot assigned successfully')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Pilot assigned successfully')));
       _loadData();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error: $e')),
-      );
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
     }
   }
 
-  Future<void> _approveAndFinalize() async {
-    if (_event == null) return;
-
-    final user = _authService.currentUser;
-    if (user == null) return;
+  Future<void> _assignEquipment(String? equipmentId) async {
+    if (equipmentId == null || _event == null) return;
+    final updated = [..._event!.assignedEquipmentIds];
+    if (updated.contains(equipmentId)) return;
+    updated.add(equipmentId);
 
     try {
-      await _flightEventService.approveAndFinalizeFlightEvent(
-        eventId: widget.eventId,
-        adminId: user.uid,
-      );
+      await _flightEventService.assignEquipment(eventId: widget.eventId, equipmentIds: updated);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Flight event approved and finalized')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Equipment assigned successfully')));
       _loadData();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error: $e')),
-      );
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
     }
   }
 
@@ -125,25 +133,18 @@ class _FlightEventDetailScreenState extends State<FlightEventDetailScreen> {
           children: [
             TextField(
               controller: dateController,
-              decoration: const InputDecoration(
-                labelText: 'New Date (YYYY-MM-DD)',
-              ),
+              decoration: const InputDecoration(labelText: 'New Date (YYYY-MM-DD)'),
             ),
             const SizedBox(height: 16),
             TextField(
               controller: reasonController,
-              decoration: const InputDecoration(
-                labelText: 'Reason',
-              ),
+              decoration: const InputDecoration(labelText: 'Reason'),
               maxLines: 3,
             ),
           ],
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
           TextButton(
             onPressed: () {
               Navigator.pop(context, {
@@ -160,21 +161,19 @@ class _FlightEventDetailScreenState extends State<FlightEventDetailScreen> {
     if (result != null) {
       try {
         final newDate = DateFormat('yyyy-MM-dd').parse(result['date']);
-        await _flightEventService.rescheduleFlightEvent(
+        await _flightEventService.markReschedulePendingCustomer(
           eventId: widget.eventId,
           newDate: newDate,
           reason: result['reason'],
         );
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Flight event rescheduled')),
+          const SnackBar(content: Text('Moved to reschedule pending customer')),
         );
         _loadData();
       } catch (e) {
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e')),
-        );
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
       }
     }
   }
@@ -188,19 +187,14 @@ class _FlightEventDetailScreenState extends State<FlightEventDetailScreen> {
         title: const Text('Cancel Flight Event'),
         content: TextField(
           controller: reasonController,
-          decoration: const InputDecoration(
-            labelText: 'Cancellation Reason',
-          ),
+          decoration: const InputDecoration(labelText: 'Cancellation Reason'),
           maxLines: 3,
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Back')),
           TextButton(
             onPressed: () => Navigator.pop(context, reasonController.text),
-            child: const Text('Confirm'),
+            child: const Text('Confirm Cancel'),
           ),
         ],
       ),
@@ -208,20 +202,14 @@ class _FlightEventDetailScreenState extends State<FlightEventDetailScreen> {
 
     if (result != null) {
       try {
-        await _flightEventService.cancelFlightEvent(
-          eventId: widget.eventId,
-          reason: result,
-        );
+        await _flightEventService.cancelFlightEvent(eventId: widget.eventId, reason: result);
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Flight event cancelled')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Flight event cancelled')));
         _loadData();
       } catch (e) {
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e')),
-        );
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
       }
     }
   }
@@ -229,9 +217,7 @@ class _FlightEventDetailScreenState extends State<FlightEventDetailScreen> {
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      );
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
     if (_event == null) {
@@ -240,6 +226,8 @@ class _FlightEventDetailScreenState extends State<FlightEventDetailScreen> {
         body: const Center(child: Text('Event not found')),
       );
     }
+
+    final event = _event!;
 
     return Scaffold(
       appBar: AppBar(
@@ -252,7 +240,6 @@ class _FlightEventDetailScreenState extends State<FlightEventDetailScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Event Info
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),
@@ -260,159 +247,138 @@ class _FlightEventDetailScreenState extends State<FlightEventDetailScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Date: ${DateFormat('MMM dd, yyyy').format(_event!.scheduledDate)}',
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                      ),
+                      'Date: ${DateFormat('MMM dd, yyyy').format(event.scheduledDate)}',
+                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 8),
-                    Text('Time: ${_event!.timeRange}'),
-                    Text('Status: ${_event!.status.name}'),
-                    Text('Customers: ${_event!.customerIds.length}'),
+                    Text('Time: ${event.timeRange}'),
+                    Text('Status: ${event.status.name}'),
+                    Text('Customers: ${event.customerIds.length}'),
                   ],
                 ),
               ),
             ),
             const SizedBox(height: 16),
-
-            // Safety Checks
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Safety Checks',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    CheckboxListTile(
-                      title: const Text('Weather Conditions'),
-                      value: _safetyChecks['weather'],
-                      onChanged: (value) {
-                        setState(() {
-                          _safetyChecks['weather'] = value ?? false;
-                        });
-                      },
-                    ),
-                    CheckboxListTile(
-                      title: const Text('Equipment Availability'),
-                      value: _safetyChecks['equipment'],
-                      onChanged: (value) {
-                        setState(() {
-                          _safetyChecks['equipment'] = value ?? false;
-                        });
-                      },
-                    ),
-                    CheckboxListTile(
-                      title: const Text('Pilot Availability'),
-                      value: _safetyChecks['pilot'],
-                      onChanged: (value) {
-                        setState(() {
-                          _safetyChecks['pilot'] = value ?? false;
-                        });
-                      },
-                    ),
-                    const SizedBox(height: 8),
-                    if (_event!.safetyStatus != null)
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: _event!.safetyStatus == SafetyStatus.safe
-                              ? Colors.green.shade100
-                              : Colors.red.shade100,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          'Safety Status: ${_event!.safetyStatus!.name.toUpperCase()}',
-                          style: TextStyle(
-                            color: _event!.safetyStatus == SafetyStatus.safe
-                                ? Colors.green.shade900
-                                : Colors.red.shade900,
-                            fontWeight: FontWeight.bold,
+                    const Text('WEATHER CHECK',
+                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: ElevatedButton(
+                            onPressed: () => _saveWeatherDecision(true),
+                            style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
+                            child: const Text('MARK AS SAFE'),
                           ),
                         ),
-                      ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: ElevatedButton(
+                            onPressed: () => _saveWeatherDecision(false),
+                            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+                            child: const Text('MARK AS UNSAFE'),
+                          ),
+                        ),
+                      ],
+                    ),
                   ],
                 ),
               ),
             ),
             const SizedBox(height: 16),
-
-            // Pilot Assignment
+            if (event.status == FlightStatus.weatherUnsafe)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('WEATHER_UNSAFE',
+                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: _rescheduleEvent,
+                              icon: const Icon(Icons.calendar_today),
+                              label: const Text('RESCHEDULE'),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: _cancelEvent,
+                              icon: const Icon(Icons.cancel),
+                              label: const Text('CANCEL'),
+                              style: OutlinedButton.styleFrom(foregroundColor: Colors.red),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            const SizedBox(height: 16),
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Assign Pilot',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
+                    const Text('READY FOR ASSIGNMENT',
+                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 16),
                     DropdownButtonFormField<String>(
-                      value: _event!.assignedPilotId,
+                      value: event.assignedPilotId,
                       decoration: const InputDecoration(
                         labelText: 'Select Pilot',
                         border: OutlineInputBorder(),
                       ),
-                      items: _availablePilots.map((pilot) {
-                        return DropdownMenuItem(
-                          value: pilot.id,
-                          child: Text(pilot.name),
-                        );
-                      }).toList(),
+                      items: _availablePilots
+                          .map((pilot) => DropdownMenuItem(value: pilot.id, child: Text(pilot.name)))
+                          .toList(),
                       onChanged: _assignPilot,
                     ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      value: null,
+                      decoration: const InputDecoration(
+                        labelText: 'Assign Equipment',
+                        border: OutlineInputBorder(),
+                      ),
+                      items: _availableEquipment
+                          .map((equipment) => DropdownMenuItem(
+                                value: equipment.id,
+                                child: Text('${equipment.name} (${equipment.type})'),
+                              ))
+                          .toList(),
+                      onChanged: _assignEquipment,
+                    ),
+                    if (event.assignedEquipmentIds.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Text('Assigned equipment: ${event.assignedEquipmentIds.length} item(s)'),
+                    ],
                   ],
                 ),
               ),
             ),
             const SizedBox(height: 16),
-
-            // Actions
-            if (_event!.status != FlightStatus.approved && _event!.isSafe && _event!.hasPilot)
-              ElevatedButton.icon(
-                onPressed: _approveAndFinalize,
-                icon: const Icon(Icons.check),
-                label: const Text('Approve and Finalize'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.green,
-                  foregroundColor: Colors.white,
-                  minimumSize: const Size(double.infinity, 50),
-                ),
+            Card(
+              child: ListTile(
+                title: const Text('RESCHEDULE_PENDING_CUSTOMER'),
+                subtitle: const Text('System waiting for customer accept/reject.'),
+                trailing: event.status == FlightStatus.reschedulePendingCustomer
+                    ? const Icon(Icons.hourglass_top, color: Colors.orange)
+                    : const Icon(Icons.info_outline),
               ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _rescheduleEvent,
-                    icon: const Icon(Icons.calendar_today),
-                    label: const Text('Reschedule'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _cancelEvent,
-                    icon: const Icon(Icons.cancel),
-                    label: const Text('Cancel'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.red,
-                    ),
-                  ),
-                ),
-              ],
             ),
           ],
         ),

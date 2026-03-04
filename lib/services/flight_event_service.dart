@@ -24,19 +24,19 @@ class FlightEventService {
         .where('status', isEqualTo: status.name)
         .orderBy('scheduledDate', descending: false)
         .get();
-    
+
     return snapshot.docs
         .map((doc) => FlightEventModel.fromFirestore(doc))
         .toList();
   }
 
   /// Get flight events by pilot for pilot view their assigned flights
-  Stream<List<FlightEventModel>> getFlightEventsByPilot(String pilotId) { //STREAM MAKE ITS LIVE UPDATE, GETFLIGHTEVENTSBYPILOT METHOD NAME THAT ACCEPTS STRING pilotID */
-    return _firestore /**/ 
-        .collection('flight_events') /*points to the table*/ 
+  Stream<List<FlightEventModel>> getFlightEventsByPilot(String pilotId) {
+    return _firestore
+        .collection('flight_events')
         .where('assignedPilotId', isEqualTo: pilotId)
-        .orderBy('scheduledDate', descending: false) /*sort the results */
-        .snapshots() /*the one that makes it a real-time stream */
+        .orderBy('scheduledDate', descending: false)
+        .snapshots()
         .map((snapshot) => snapshot.docs
             .map((doc) => FlightEventModel.fromFirestore(doc))
             .toList());
@@ -65,17 +65,38 @@ class FlightEventService {
         scheduledDate: scheduledDate,
         timeRange: timeRange,
         customerIds: customerIds,
-        status: FlightStatus.approved,
+        status: FlightStatus.weatherCheck,
         createdAt: Timestamp.now(),
       );
 
-      final docRef = await _firestore
-          .collection('flight_events')
-          .add(eventData.toJson());
-      
+      final docRef =
+          await _firestore.collection('flight_events').add(eventData.toJson());
+
       return FlightEventModel.fromFirestore(await docRef.get());
     } catch (e) {
       throw Exception('Failed to create flight event: $e');
+    }
+  }
+
+  /// Save weather/safety checks and move state accordingly.
+  Future<void> updateSafetyChecks({
+    required String eventId,
+    required Map<String, bool> checks,
+  }) async {
+    try {
+      final weatherSafe = checks['weather'] == true;
+      final isSafe = weatherSafe;
+
+      await _firestore.collection('flight_events').doc(eventId).update({
+        'safetyChecks': checks,
+        'safetyStatus': isSafe ? SafetyStatus.safe.name : SafetyStatus.notSafe.name,
+        'status': isSafe
+            ? FlightStatus.readyForAssignment.name
+            : FlightStatus.weatherUnsafe.name,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    } catch (e) {
+      throw Exception('Failed to update safety checks: $e');
     }
   }
 
@@ -94,6 +115,39 @@ class FlightEventService {
     }
   }
 
+  /// Assign equipment to flight event
+  Future<void> assignEquipment({
+    required String eventId,
+    required List<String> equipmentIds,
+  }) async {
+    try {
+      await _firestore.collection('flight_events').doc(eventId).update({
+        'assignedEquipmentIds': equipmentIds,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    } catch (e) {
+      throw Exception('Failed to assign equipment: $e');
+    }
+  }
+
+  /// Mark event as pending customer decision after admin reschedules.
+  Future<void> markReschedulePendingCustomer({
+    required String eventId,
+    required DateTime newDate,
+    required String reason,
+  }) async {
+    try {
+      await _firestore.collection('flight_events').doc(eventId).update({
+        'scheduledDate': Timestamp.fromDate(newDate),
+        'rescheduleReason': reason,
+        'status': FlightStatus.reschedulePendingCustomer.name,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    } catch (e) {
+      throw Exception('Failed to mark reschedule pending customer: $e');
+    }
+  }
+
   /// Approve and finalize flight event
   Future<void> approveAndFinalizeFlightEvent({
     required String eventId,
@@ -101,14 +155,17 @@ class FlightEventService {
     String? notes,
   }) async {
     try {
-      // Get the flight event to check safety status
       final event = await getFlightEventById(eventId);
       if (event == null) {
         throw Exception('Flight event not found');
       }
-      
+
       if (event.safetyStatus != SafetyStatus.safe) {
         throw Exception('Cannot approve flight event with unsafe status');
+      }
+
+      if (!event.hasPilot || !event.hasEquipment) {
+        throw Exception('Pilot and equipment must be assigned first');
       }
 
       await _firestore.collection('flight_events').doc(eventId).update({
@@ -129,12 +186,11 @@ class FlightEventService {
     required String reason,
   }) async {
     try {
-      await _firestore.collection('flight_events').doc(eventId).update({
-        'scheduledDate': Timestamp.fromDate(newDate),
-        'status': FlightStatus.rescheduled.name,
-        'rescheduleReason': reason,
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
+      await markReschedulePendingCustomer(
+        eventId: eventId,
+        newDate: newDate,
+        reason: reason,
+      );
     } catch (e) {
       throw Exception('Failed to reschedule flight event: $e');
     }

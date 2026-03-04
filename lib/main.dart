@@ -68,7 +68,7 @@ class _MyAppState extends State<MyApp> {
         '/signup': (ctx) => const SignupScreen(),
         '/customer': (ctx) => const CustomerScreen(),
         '/admin/dashboard': (ctx) => const AdminDashboard(),
-        '/pilot/flights': (ctx) => const PilotFlightsScreen(),
+      //  '/pilot/flights': (ctx) => const PilotFlightsScreen(),
       },
       onGenerateRoute: (settings) {
         print(' MyApp: onGenerateRoute called for: ${settings.name}');
