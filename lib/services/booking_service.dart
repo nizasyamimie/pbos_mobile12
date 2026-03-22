@@ -17,8 +17,8 @@ class BookingService {
   }) async {
     try {
       // Determine status based on payment proof
-      final status = paymentProofUrl != null ? 'pending_approval' : 'pending_payment';
-
+      const status =  'pending_approval'; 
+      
       // Create booking ref early so we can use its ID before the transaction
       final bookingRef = _firestore.collection(_collectionName).doc();
 

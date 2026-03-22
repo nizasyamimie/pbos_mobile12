@@ -8,7 +8,7 @@ class Booking {
   final String email;            // Customer email
   final String phone;            // Customer phone
   final String? paymentProofUrl; // URL to payment proof image in Storage
-  final String status;           // "pending_payment", "pending_approval", "approved", "rejected"
+  final String status;           // "pending_approval", "approved", "rejected"
   final Timestamp createdAt;
   final Timestamp? approvedAt;
   final String? approvedBy;      // Admin uid who approved
