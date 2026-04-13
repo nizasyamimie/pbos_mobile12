@@ -23,7 +23,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
     const ManageCustomersScreen(), // Index 0 will be handled specially for Operations
     const ManageCustomersScreen(),
     const ManagePilotsScreen(),
-    const ManageEquipmentScreen(),
+    const EquipmentScreen(),
     const ReportsScreen(),
   ];
 

@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../../services/flight_event_service.dart';
 import '../../../services/pilot_service.dart';
-import '../../../services/equipment_service.dart';
+import '../../../services/equipment_group_service.dart';
 import '../../../model/flight_event_model.dart';
 import '../../../model/pilot_model.dart';
-import '../../../model/equipment_model.dart';
+import '../../../model/equipment_group_model.dart'; // ← changed from equipment_model.dart
 import '../../../shared/utils/safety_decision_tree.dart';
 
 class FlightEventDetailScreen extends StatefulWidget {
@@ -23,11 +23,12 @@ class FlightEventDetailScreen extends StatefulWidget {
 class _FlightEventDetailScreenState extends State<FlightEventDetailScreen> {
   final FlightEventService _flightEventService = FlightEventService();
   final PilotService _pilotService = PilotService();
-  final EquipmentService _equipmentService = EquipmentService();
+  final EquipmentGroupService _equipmentGroupService = EquipmentGroupService();
 
   FlightEventModel? _event;
   List<PilotModel> _availablePilots = [];
-  List<EquipmentModel> _availableEquipment = [];
+  List<EquipmentGroupModel> _availableEquipment = []; // ← changed from EquipmentModel
+
   bool _isLoading = true;
 
   // Weather input controllers for SafetyDecisionTree
@@ -54,30 +55,36 @@ class _FlightEventDetailScreenState extends State<FlightEventDetailScreen> {
   Future<void> _loadData() async {
     setState(() => _isLoading = true);
     try {
-      final event = await _flightEventService.getFlightEventById(widget.eventId);
-      final pilots = await _pilotService.getActivePilots();
-      final equipment = await _equipmentService.getActiveEquipment();
+      // All three start simultaneously
+      final eventFuture     = _flightEventService.getFlightEventById(widget.eventId);
+      final pilotsFuture    = _pilotService.getActivePilots();
+      final equipmentFuture = _equipmentGroupService.getAllGroups().first; // ← .first converts Stream to Future
 
+      final event     = await eventFuture;
+      final pilots    = await pilotsFuture;
+      final equipment = await equipmentFuture;
+
+      if (!mounted) return;
       setState(() {
-        _event = event;
-        _availablePilots = pilots;
+        _event              = event;
+        _availablePilots    = pilots;
         _availableEquipment = equipment;
       });
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
     } finally {
-      setState(() => _isLoading = false);
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
   // ── Weather check using SafetyDecisionTree ──────────────────────────────
 
   Future<void> _submitWeatherCheck() async {
-    final windSpeed = double.tryParse(_windSpeedController.text);
+    final windSpeed  = double.tryParse(_windSpeedController.text);
     final visibility = int.tryParse(_visibilityController.text);
-    final condition = _conditionController.text.trim();
-    final humidity = int.tryParse(_humidityController.text);
+    final condition  = _conditionController.text.trim();
+    final humidity   = int.tryParse(_humidityController.text);
 
     if (windSpeed == null || visibility == null || condition.isEmpty || humidity == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -87,16 +94,16 @@ class _FlightEventDetailScreenState extends State<FlightEventDetailScreen> {
     }
 
     final isSafe = SafetyDecisionTree.isSafeToFly(
-      windSpeed: windSpeed,
+      windSpeed:  windSpeed,
       visibility: visibility,
-      condition: condition,
-      humidity: humidity,
+      condition:  condition,
+      humidity:   humidity,
     );
 
     final message = SafetyDecisionTree.getSafetyMessage(
-      windSpeed: windSpeed,
+      windSpeed:  windSpeed,
       visibility: visibility,
-      condition: condition,
+      condition:  condition,
     );
 
     final confirmed = await showDialog<bool>(
@@ -122,7 +129,7 @@ class _FlightEventDetailScreenState extends State<FlightEventDetailScreen> {
     try {
       await _flightEventService.updateSafetyChecks(
         eventId: widget.eventId,
-        checks: {'weather': isSafe},
+        checks:  {'weather': isSafe},
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -210,7 +217,7 @@ class _FlightEventDetailScreenState extends State<FlightEventDetailScreen> {
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
           ElevatedButton(
             onPressed: () => Navigator.pop(context, {
-              'date': dateController.text,
+              'date':   dateController.text,
               'reason': reasonController.text,
             }),
             child: const Text('Reschedule'),
@@ -225,7 +232,7 @@ class _FlightEventDetailScreenState extends State<FlightEventDetailScreen> {
         await _flightEventService.markReschedulePendingCustomer(
           eventId: widget.eventId,
           newDate: newDate,
-          reason: result['reason'],
+          reason:  result['reason'],
         );
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
@@ -273,7 +280,7 @@ class _FlightEventDetailScreenState extends State<FlightEventDetailScreen> {
         if (!mounted) return;
         ScaffoldMessenger.of(context)
             .showSnackBar(const SnackBar(content: Text('Flight event cancelled')));
-        Navigator.pop(context); // go back after cancel
+        Navigator.pop(context);
       } catch (e) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
@@ -309,46 +316,39 @@ class _FlightEventDetailScreenState extends State<FlightEventDetailScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // ── Event Summary Card ──────────────────────────────────────
             _SummaryCard(event: event),
             const SizedBox(height: 16),
 
-            // ── Status-gated sections ───────────────────────────────────
-
-            // 1. WEATHER CHECK — only when status is weatherCheck
             if (event.status == FlightStatus.weatherCheck) ...[
               _WeatherCheckCard(
-                windSpeedController: _windSpeedController,
+                windSpeedController:  _windSpeedController,
                 visibilityController: _visibilityController,
-                conditionController: _conditionController,
-                humidityController: _humidityController,
-                onSubmit: _submitWeatherCheck,
+                conditionController:  _conditionController,
+                humidityController:   _humidityController,
+                onSubmit:             _submitWeatherCheck,
               ),
               const SizedBox(height: 16),
             ],
 
-            // 2. WEATHER UNSAFE — only when status is weatherUnsafe
             if (event.status == FlightStatus.weatherUnsafe) ...[
               _WeatherUnsafeCard(
                 onReschedule: _rescheduleEvent,
-                onCancel: _cancelEvent,
+                onCancel:     _cancelEvent,
               ),
               const SizedBox(height: 16),
             ],
 
-            // 3. READY FOR ASSIGNMENT — only when status is readyForAssignment
             if (event.status == FlightStatus.readyForAssignment) ...[
               _AssignmentCard(
-                event: event,
-                availablePilots: _availablePilots,
+                event:              event,
+                availablePilots:    _availablePilots,
                 availableEquipment: _availableEquipment,
-                onAssignPilot: _assignPilot,
-                onAssignEquipment: _assignEquipment,
+                onAssignPilot:      _assignPilot,
+                onAssignEquipment:  _assignEquipment,
               ),
               const SizedBox(height: 16),
             ],
 
-            // 4. RESCHEDULE PENDING CUSTOMER — only when waiting on customer
             if (event.status == FlightStatus.reschedulePendingCustomer) ...[
               _ReschedulePendingCard(event: event),
               const SizedBox(height: 16),
@@ -385,25 +385,15 @@ class _SummaryCard extends StatelessWidget {
               ],
             ),
             const Divider(height: 20),
-            _InfoRow(icon: Icons.access_time, label: 'Time', value: event.timeRange),
-            _InfoRow(
-              icon: Icons.people,
-              label: 'Customers',
-              value: '${event.customerIds.length}',
-            ),
+            _InfoRow(icon: Icons.access_time, label: 'Time',      value: event.timeRange),
+            _InfoRow(icon: Icons.people,      label: 'Customers', value: '${event.customerIds.length}'),
             if (event.hasPilot)
               const _InfoRow(icon: Icons.flight_takeoff, label: 'Pilot', value: 'Assigned'),
             if (event.hasEquipment)
               _InfoRow(
-                icon: Icons.build,
+                icon:  Icons.build,
                 label: 'Equipment',
                 value: '${event.assignedEquipmentIds.length} item(s)',
-              ),
-            if (event.rescheduleReason != null)
-              _InfoRow(
-                icon: Icons.info_outline,
-                label: 'Reschedule Reason',
-                value: event.rescheduleReason!,
               ),
           ],
         ),
@@ -440,43 +430,27 @@ class _StatusBadge extends StatelessWidget {
 
   Color get _color {
     switch (status) {
-      case FlightStatus.weatherCheck:
-        return Colors.teal;
-      case FlightStatus.weatherUnsafe:
-        return Colors.deepOrange;
-      case FlightStatus.readyForAssignment:
-        return Colors.indigo;
-      case FlightStatus.reschedulePendingCustomer:
-        return Colors.amber;
-      case FlightStatus.approved:
-        return Colors.green;
-      case FlightStatus.cancelled:
-        return Colors.red;
-      case FlightStatus.completed:
-        return Colors.blue;
-      default:
-        return Colors.grey;
+      case FlightStatus.weatherCheck:             return Colors.teal;
+      case FlightStatus.weatherUnsafe:            return Colors.deepOrange;
+      case FlightStatus.readyForAssignment:       return Colors.indigo;
+      case FlightStatus.reschedulePendingCustomer: return Colors.amber;
+      case FlightStatus.approved:                 return Colors.green;
+      case FlightStatus.cancelled:                return Colors.red;
+      case FlightStatus.completed:                return Colors.blue;
+      default:                                    return Colors.grey;
     }
   }
 
   String get _label {
     switch (status) {
-      case FlightStatus.weatherCheck:
-        return 'Weather Check';
-      case FlightStatus.weatherUnsafe:
-        return 'Weather Unsafe';
-      case FlightStatus.readyForAssignment:
-        return 'Ready for Assignment';
-      case FlightStatus.reschedulePendingCustomer:
-        return 'Pending Customer';
-      case FlightStatus.approved:
-        return 'Approved';
-      case FlightStatus.cancelled:
-        return 'Cancelled';
-      case FlightStatus.completed:
-        return 'Completed';
-      default:
-        return status.name;
+      case FlightStatus.weatherCheck:             return 'Weather Check';
+      case FlightStatus.weatherUnsafe:            return 'Weather Unsafe';
+      case FlightStatus.readyForAssignment:       return 'Ready for Assignment';
+      case FlightStatus.reschedulePendingCustomer: return 'Pending Customer';
+      case FlightStatus.approved:                 return 'Approved';
+      case FlightStatus.cancelled:                return 'Cancelled';
+      case FlightStatus.completed:                return 'Completed';
+      default:                                    return status.name;
     }
   }
 
@@ -485,8 +459,8 @@ class _StatusBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
-        color: _color.withOpacity(0.15),
-        border: Border.all(color: _color.withOpacity(0.4)),
+        color:        _color.withOpacity(0.15),
+        border:       Border.all(color: _color.withOpacity(0.4)),
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(
@@ -497,7 +471,7 @@ class _StatusBadge extends StatelessWidget {
   }
 }
 
-// ── Weather Check Card (uses SafetyDecisionTree) ─────────────────────────────
+// ── Weather Check Card ────────────────────────────────────────────────────────
 
 class _WeatherCheckCard extends StatelessWidget {
   final TextEditingController windSpeedController;
@@ -597,7 +571,7 @@ class _WeatherCheckCard extends StatelessWidget {
               width: double.infinity,
               child: ElevatedButton.icon(
                 onPressed: onSubmit,
-                icon: const Icon(Icons.check_circle_outline),
+                icon:  const Icon(Icons.check_circle_outline),
                 label: const Text('Evaluate Weather Safety'),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.teal,
@@ -659,7 +633,7 @@ class _WeatherUnsafeCard extends StatelessWidget {
                 Expanded(
                   child: OutlinedButton.icon(
                     onPressed: onReschedule,
-                    icon: const Icon(Icons.calendar_today),
+                    icon:  const Icon(Icons.calendar_today),
                     label: const Text('Reschedule'),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: Colors.indigo,
@@ -672,7 +646,7 @@ class _WeatherUnsafeCard extends StatelessWidget {
                 Expanded(
                   child: OutlinedButton.icon(
                     onPressed: onCancel,
-                    icon: const Icon(Icons.cancel_outlined),
+                    icon:  const Icon(Icons.cancel_outlined),
                     label: const Text('Cancel Event'),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: Colors.red,
@@ -695,7 +669,7 @@ class _WeatherUnsafeCard extends StatelessWidget {
 class _AssignmentCard extends StatelessWidget {
   final FlightEventModel event;
   final List<PilotModel> availablePilots;
-  final List<EquipmentModel> availableEquipment;
+  final List<EquipmentGroupModel> availableEquipment; // ← changed from EquipmentModel
   final ValueChanged<String?> onAssignPilot;
   final ValueChanged<String?> onAssignEquipment;
 
@@ -750,18 +724,21 @@ class _AssignmentCard extends StatelessWidget {
             ),
             const SizedBox(height: 12),
 
-            // Equipment dropdown
+            // Equipment group dropdown
             DropdownButtonFormField<String>(
-              value: null,
-              decoration: const InputDecoration(
-                labelText: 'Add Equipment',
-                border: OutlineInputBorder(),
-                prefixIcon: Icon(Icons.build),
+              value: event.assignedEquipmentIds.isNotEmpty ? event.assignedEquipmentIds.first : null, // ← changed from assignedEquipmentIds.firstOrNull
+              decoration: InputDecoration(
+                labelText: 'Add Equipment ',
+                border: const OutlineInputBorder(),
+                prefixIcon: const Icon(Icons.build),
+                suffixIcon: event.assignedEquipmentIds.isNotEmpty
+                    ? const Icon(Icons.check_circle, color: Colors.green)
+                    : null,
               ),
               items: availableEquipment
                   .map((e) => DropdownMenuItem(
                         value: e.id,
-                        child: Text('${e.name} (${e.type})'),
+                        child: Text(e.groupName), // ← changed from '${e.name} (${e.type})'
                       ))
                   .toList(),
               onChanged: onAssignEquipment,
@@ -774,30 +751,29 @@ class _AssignmentCard extends StatelessWidget {
                   const Icon(Icons.check_circle, color: Colors.green, size: 16),
                   const SizedBox(width: 6),
                   Text(
-                    '${event.assignedEquipmentIds.length} equipment item(s) assigned',
+                    '${event.assignedEquipmentIds.length} equipment assigned',
                     style: const TextStyle(color: Colors.green),
                   ),
                 ],
               ),
             ],
 
-            // Readiness indicator
             if (event.hasPilot && event.hasEquipment) ...[
               const SizedBox(height: 16),
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: Colors.green.shade50,
+                  color:        Colors.green.shade50,
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.green.shade200),
+                  border:       Border.all(color: Colors.green.shade200),
                 ),
-                child: Row(
+                child: const Row(
                   children: [
-                    const Icon(Icons.check_circle, color: Colors.green),
-                    const SizedBox(width: 8),
-                    const Expanded(
+                    Icon(Icons.check_circle, color: Colors.green),
+                    SizedBox(width: 8),
+                    Expanded(
                       child: Text(
-                        'All assignments complete. Ready for approval.',
+                        'All assignments complete. Ready for flight.',
                         style: TextStyle(
                           color: Colors.green,
                           fontWeight: FontWeight.w500,
@@ -834,11 +810,11 @@ class _ReschedulePendingCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
+            const Row(
               children: [
-                const Icon(Icons.hourglass_top, color: Colors.amber),
-                const SizedBox(width: 8),
-                const Text(
+                Icon(Icons.hourglass_top, color: Colors.amber),
+                SizedBox(width: 8),
+                Text(
                   'Awaiting Customer Response',
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                 ),
@@ -852,7 +828,7 @@ class _ReschedulePendingCard extends StatelessWidget {
             if (event.scheduledDate != null) ...[
               const SizedBox(height: 12),
               _InfoRow(
-                icon: Icons.calendar_today,
+                icon:  Icons.calendar_today,
                 label: 'Proposed Date',
                 value: DateFormat('MMM dd, yyyy').format(event.scheduledDate),
               ),
@@ -860,7 +836,7 @@ class _ReschedulePendingCard extends StatelessWidget {
             if (event.rescheduleReason != null && event.rescheduleReason!.isNotEmpty) ...[
               const SizedBox(height: 4),
               _InfoRow(
-                icon: Icons.note,
+                icon:  Icons.note,
                 label: 'Reason',
                 value: event.rescheduleReason!,
               ),

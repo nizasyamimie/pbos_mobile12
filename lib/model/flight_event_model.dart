@@ -6,6 +6,7 @@ enum FlightStatus {
   weatherUnsafe,
   readyForAssignment,
   reschedulePendingCustomer,
+  rescheduleRejected,
   approved,
   rescheduled,
   cancelled,
@@ -23,18 +24,25 @@ class FlightEventModel {
   final String bookingId;
   final DateTime scheduledDate;
   final String timeRange;
-  final List<String> customerIds; // List of customer UIDs
-  final String? assignedPilotId; // Pilot UID
+  final List<String> customerIds;
+  final String? assignedPilotId;
   final List<String> assignedEquipmentIds;
   final SafetyStatus? safetyStatus;
-  final Map<String, bool>? safetyChecks; // weather, equipment, pilot availability
+  final Map<String, bool>? safetyChecks;
   final FlightStatus status;
   final String? rescheduleReason;
+
+  /// The original date BEFORE the admin rescheduled.
+  /// Stored by the service when admin calls markReschedulePendingCustomer().
+  /// Used so the customer can compare old vs new date on the reschedule card.
+  final DateTime? originalDate;
+
   final String? cancelReason;
   final String? notes;
   final Timestamp createdAt;
   final Timestamp? updatedAt;
-  final String? finalizedBy; // Admin UID who finalized
+  final Timestamp? customerRespondedAt;
+  final String? finalizedBy;
 
   FlightEventModel({
     required this.id,
@@ -49,18 +57,24 @@ class FlightEventModel {
     this.safetyChecks,
     this.status = FlightStatus.pending,
     this.rescheduleReason,
+    this.originalDate,
     this.cancelReason,
     this.notes,
     required this.createdAt,
     this.updatedAt,
+    this.customerRespondedAt,
     this.finalizedBy,
   });
 
+  // ── Convenience getters ──────────────────────
   bool get isApproved => status == FlightStatus.approved;
   bool get isSafe => safetyStatus == SafetyStatus.safe;
   bool get hasPilot => assignedPilotId != null && assignedPilotId!.isNotEmpty;
   bool get hasEquipment => assignedEquipmentIds.isNotEmpty;
+  bool get isPendingCustomerResponse =>
+      status == FlightStatus.reschedulePendingCustomer;
 
+  // ── Serialisation ────────────────────────────
   Map<String, dynamic> toJson() {
     return {
       'slotId': slotId,
@@ -74,17 +88,22 @@ class FlightEventModel {
       'safetyChecks': safetyChecks,
       'status': status.name,
       'rescheduleReason': rescheduleReason,
+      'originalDate':
+          originalDate != null ? Timestamp.fromDate(originalDate!) : null,
       'cancelReason': cancelReason,
       'notes': notes,
       'createdAt': createdAt,
       'updatedAt': updatedAt ?? FieldValue.serverTimestamp(),
+      'customerRespondedAt': customerRespondedAt,
       'finalizedBy': finalizedBy,
     };
   }
 
-  factory FlightEventModel.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
+  factory FlightEventModel.fromFirestore(
+      DocumentSnapshot<Map<String, dynamic>> doc) {
     final data = doc.data() ?? {};
-    
+
+    // ── status ───────────────────────────────────
     FlightStatus status = FlightStatus.pending;
     if (data['status'] != null) {
       status = FlightStatus.values.firstWhere(
@@ -93,6 +112,7 @@ class FlightEventModel {
       );
     }
 
+    // ── safetyStatus ─────────────────────────────
     SafetyStatus? safetyStatus;
     if (data['safetyStatus'] != null) {
       safetyStatus = SafetyStatus.values.firstWhere(
@@ -101,8 +121,12 @@ class FlightEventModel {
       );
     }
 
-    final timestamp = data['scheduledDate'] as Timestamp?;
-    final scheduledDate = timestamp?.toDate() ?? DateTime.now();
+    // ── dates ────────────────────────────────────
+    final scheduledDate =
+        (data['scheduledDate'] as Timestamp?)?.toDate() ?? DateTime.now();
+
+    final originalDate =
+        (data['originalDate'] as Timestamp?)?.toDate();
 
     return FlightEventModel(
       id: doc.id,
@@ -112,17 +136,20 @@ class FlightEventModel {
       timeRange: data['timeRange'] ?? '',
       customerIds: List<String>.from(data['customerIds'] ?? []),
       assignedPilotId: data['assignedPilotId'] as String?,
-      assignedEquipmentIds: List<String>.from(data['assignedEquipmentIds'] ?? []),
+      assignedEquipmentIds:
+          List<String>.from(data['assignedEquipmentIds'] ?? []),
       safetyStatus: safetyStatus,
       safetyChecks: data['safetyChecks'] != null
           ? Map<String, bool>.from(data['safetyChecks'])
           : null,
       status: status,
       rescheduleReason: data['rescheduleReason'] as String?,
+      originalDate: originalDate,
       cancelReason: data['cancelReason'] as String?,
       notes: data['notes'] as String?,
       createdAt: data['createdAt'] as Timestamp? ?? Timestamp.now(),
       updatedAt: data['updatedAt'] as Timestamp?,
+      customerRespondedAt: data['customerRespondedAt'] as Timestamp?,
       finalizedBy: data['finalizedBy'] as String?,
     );
   }
@@ -140,10 +167,12 @@ class FlightEventModel {
     Map<String, bool>? safetyChecks,
     FlightStatus? status,
     String? rescheduleReason,
+    DateTime? originalDate,
     String? cancelReason,
     String? notes,
     Timestamp? createdAt,
     Timestamp? updatedAt,
+    Timestamp? customerRespondedAt,
     String? finalizedBy,
   }) {
     return FlightEventModel(
@@ -159,11 +188,13 @@ class FlightEventModel {
       safetyChecks: safetyChecks ?? this.safetyChecks,
       status: status ?? this.status,
       rescheduleReason: rescheduleReason ?? this.rescheduleReason,
+      originalDate: originalDate ?? this.originalDate,
       cancelReason: cancelReason ?? this.cancelReason,
       notes: notes ?? this.notes,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
+      customerRespondedAt: customerRespondedAt ?? this.customerRespondedAt,
       finalizedBy: finalizedBy ?? this.finalizedBy,
     );
   }
-}
+} 

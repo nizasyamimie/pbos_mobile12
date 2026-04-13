@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../../../services/equipment_service.dart';
-import '../../../model/equipment_model.dart';
 
 class EquipmentDetailScreen extends StatefulWidget {
   final String equipmentId;
@@ -13,13 +12,16 @@ class EquipmentDetailScreen extends StatefulWidget {
 
 class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
   final EquipmentService _equipmentService = EquipmentService();
+  final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
-  final _typeController = TextEditingController();
-  final _descriptionController = TextEditingController();
   final _serialController = TextEditingController();
   bool _isLoading = true;
-  bool _isActive = true;
-  String _barcode = '';
+  String _selectedType = 'glider';
+  String _selectedStatus = 'available';
+  DateTime? _lastMaintenanceDate;
+
+  static const equipmentTypes = ['glider', 'harness', 'helmet', 'radio'];
+  static const equipmentStatuses = ['available', 'in_use', 'maintenance'];
 
   @override
   void initState() {
@@ -33,12 +35,11 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
       final equipment = await _equipmentService.getEquipmentById(widget.equipmentId);
       if (equipment != null && mounted) {
         _nameController.text = equipment.name;
-        _typeController.text = equipment.type;
-        _descriptionController.text = equipment.description ?? '';
         _serialController.text = equipment.serialNumber ?? '';
         setState(() {
-          _isActive = equipment.isActive;
-          _barcode = equipment.barcode;
+          _selectedType = equipment.type;
+          _selectedStatus = equipment.status;
+          _lastMaintenanceDate = equipment.lastMaintenanceDate;
         });
       }
     } catch (e) {
@@ -53,18 +54,20 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
   }
 
   Future<void> _updateEquipment() async {
+    if (!_formKey.currentState!.validate()) return;
+
     try {
       await _equipmentService.updateEquipment(
         equipmentId: widget.equipmentId,
         name: _nameController.text.trim(),
-        type: _typeController.text.trim(),
-        description: _descriptionController.text.trim().isEmpty
-            ? null
-            : _descriptionController.text.trim(),
+        type: _selectedType,
+        status: _selectedStatus,
         serialNumber: _serialController.text.trim().isEmpty
             ? null
             : _serialController.text.trim(),
+        lastMaintenanceDate: _lastMaintenanceDate,
       );
+
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Equipment updated successfully')),
@@ -77,24 +80,54 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
     }
   }
 
-  Future<void> _toggleRetire() async {
+  Future<void> _deleteEquipment() async {
+    final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Delete Equipment'),
+            content: const Text('Are you sure you want to delete this equipment item?'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancel'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Delete'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+
+    if (!confirmed) return;
+
     try {
-      if (_isActive) {
-        await _equipmentService.retireEquipment(widget.equipmentId);
-      } else {
-        await _equipmentService.reactivateEquipment(widget.equipmentId);
-      }
-      setState(() => _isActive = !_isActive);
+      await _equipmentService.deleteEquipment(widget.equipmentId);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Equipment ${_isActive ? 'retired' : 'reactivated'}')),
+        const SnackBar(content: Text('Equipment deleted')),
       );
-      _loadEquipment();
+      Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Error: $e')),
       );
+    }
+  }
+
+  Future<void> _pickLastMaintenanceDate() async {
+    final now = DateTime.now();
+    final selected = await showDatePicker(
+      context: context,
+      initialDate: _lastMaintenanceDate ?? now,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(now.year + 5),
+    );
+
+    if (selected != null) {
+      setState(() => _lastMaintenanceDate = selected);
     }
   }
 
@@ -108,61 +141,82 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Equipment Details'),
+        title: const Text('Edit Equipment'),
         backgroundColor: Colors.blue.shade700,
         foregroundColor: Colors.white,
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  children: [
-                    const Text('Barcode', style: TextStyle(fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 8),
-                    Text(_barcode, style: const TextStyle(fontSize: 18)),
-                  ],
-                ),
+        child: Form(
+          key: _formKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextFormField(
+                controller: _nameController,
+                decoration: const InputDecoration(labelText: 'Name *'),
+                validator: (value) => value?.trim().isEmpty ?? true ? 'Required' : null,
               ),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _nameController,
-              decoration: const InputDecoration(labelText: 'Name *'),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _typeController,
-              decoration: const InputDecoration(labelText: 'Type *'),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _descriptionController,
-              decoration: const InputDecoration(labelText: 'Description'),
-              maxLines: 3,
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _serialController,
-              decoration: const InputDecoration(labelText: 'Serial Number'),
-            ),
-            const SizedBox(height: 24),
-            ElevatedButton(
-              onPressed: _updateEquipment,
-              child: const Text('Update Equipment'),
-            ),
-            const SizedBox(height: 16),
-            ElevatedButton(
-              onPressed: _toggleRetire,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: _isActive ? Colors.orange : Colors.green,
+              const SizedBox(height: 16),
+              DropdownButtonFormField<String>(
+                initialValue: _selectedType,
+                decoration: const InputDecoration(labelText: 'Type *'),
+                items: equipmentTypes
+                    .map((type) => DropdownMenuItem(value: type, child: Text(type)))
+                    .toList(),
+                onChanged: (value) {
+                  if (value != null) {
+                    setState(() => _selectedType = value);
+                  }
+                },
               ),
-              child: Text(_isActive ? 'Retire Equipment' : 'Reactivate Equipment'),
-            ),
-          ],
+              const SizedBox(height: 16),
+              DropdownButtonFormField<String>(
+                initialValue: _selectedStatus,
+                decoration: const InputDecoration(labelText: 'Status *'),
+                items: equipmentStatuses
+                    .map((status) => DropdownMenuItem(value: status, child: Text(status)))
+                    .toList(),
+                onChanged: (value) {
+                  if (value != null) {
+                    setState(() => _selectedStatus = value);
+                  }
+                },
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _serialController,
+                decoration: const InputDecoration(labelText: 'Serial Number'),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _lastMaintenanceDate == null
+                          ? 'No maintenance date selected'
+                          : 'Last maintenance: ${_lastMaintenanceDate!.toLocal().toString().split(' ')[0]}',
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: _pickLastMaintenanceDate,
+                    child: const Text('Select Date'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 24),
+              ElevatedButton(
+                onPressed: _updateEquipment,
+                child: const Text('Update Equipment'),
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+                onPressed: _deleteEquipment,
+                child: const Text('Delete Equipment'),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -171,8 +225,6 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
   @override
   void dispose() {
     _nameController.dispose();
-    _typeController.dispose();
-    _descriptionController.dispose();
     _serialController.dispose();
     super.dispose();
   }

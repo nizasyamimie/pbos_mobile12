@@ -1,10 +1,15 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import '../model/flight_event_model.dart';
 
 class FlightEventService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
-  /// Get all flight events
+  // ─────────────────────────────────────────────
+  // ADMIN QUERIES
+  // ─────────────────────────────────────────────
+
+  /// Get all flight events (admin)
   Stream<List<FlightEventModel>> getAllFlightEvents() {
     return _firestore
         .collection('flight_events')
@@ -15,7 +20,7 @@ class FlightEventService {
             .toList());
   }
 
-  /// Get flight events by status
+  /// Get flight events by status (admin)
   Future<List<FlightEventModel>> getFlightEventsByStatus(
     FlightStatus status,
   ) async {
@@ -30,7 +35,7 @@ class FlightEventService {
         .toList();
   }
 
-  /// Get flight events by pilot for pilot view their assigned flights
+  /// Get flight events by pilot (pilot view)
   Stream<List<FlightEventModel>> getFlightEventsByPilot(String pilotId) {
     return _firestore
         .collection('flight_events')
@@ -42,14 +47,63 @@ class FlightEventService {
             .toList());
   }
 
-  /// Get single flight event by ID
+  // ─────────────────────────────────────────────
+  // CUSTOMER QUERIES
+  // ─────────────────────────────────────────────
+
+  /// Get all flights belonging to the current customer,
+  /// split into upcoming, completed, and reschedulePendingCustomer.
+  ///
+  /// Upcoming  : approved
+  /// Completed : completed
+  /// Reschedule: reschedulePendingCustomer  (shown at top with yellow badge)
+  Stream<List<FlightEventModel>> getCustomerFlights() {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return const Stream.empty();
+
+    return _firestore
+        .collection('flight_events')
+        // customerIds is a List<String> in Firestore, so use arrayContains
+        .where('customerIds', arrayContains: user.uid)
+        .orderBy('scheduledDate', descending: false)
+        .snapshots()
+        .map((snapshot) => snapshot.docs
+            .map((doc) => FlightEventModel.fromFirestore(doc))
+            .toList());
+  }
+
+  /// Stream of only the reschedule-pending events for the current customer.
+  /// Used if you ever need just this subset separately.
+  Stream<List<FlightEventModel>> getCustomerRescheduleFlights() {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return const Stream.empty();
+
+    return _firestore
+        .collection('flight_events')
+        .where('customerIds', arrayContains: user.uid)
+        .where('status', isEqualTo: FlightStatus.reschedulePendingCustomer.name)
+        .orderBy('scheduledDate', descending: false)
+        .snapshots()
+        .map((snapshot) => snapshot.docs
+            .map((doc) => FlightEventModel.fromFirestore(doc))
+            .toList());
+  }
+
+  // ─────────────────────────────────────────────
+  // SINGLE EVENT
+  // ─────────────────────────────────────────────
+
   Future<FlightEventModel?> getFlightEventById(String eventId) async {
-    final doc = await _firestore.collection('flight_events').doc(eventId).get();
+    final doc =
+        await _firestore.collection('flight_events').doc(eventId).get();
     if (!doc.exists) return null;
     return FlightEventModel.fromFirestore(doc);
   }
 
-  /// Create flight event from approved booking
+  // ─────────────────────────────────────────────
+  // CREATE
+  // ─────────────────────────────────────────────
+
   Future<FlightEventModel> createFlightEvent({
     required String slotId,
     required String bookingId,
@@ -69,14 +123,19 @@ class FlightEventService {
         createdAt: Timestamp.now(),
       );
 
-      final docRef =
-          await _firestore.collection('flight_events').add(eventData.toJson());
+      final docRef = await _firestore
+          .collection('flight_events')
+          .add(eventData.toJson());
 
       return FlightEventModel.fromFirestore(await docRef.get());
     } catch (e) {
       throw Exception('Failed to create flight event: $e');
     }
   }
+
+  // ─────────────────────────────────────────────
+  // ADMIN ACTIONS
+  // ─────────────────────────────────────────────
 
   /// Save weather/safety checks and move state accordingly.
   Future<void> updateSafetyChecks({
@@ -89,7 +148,8 @@ class FlightEventService {
 
       await _firestore.collection('flight_events').doc(eventId).update({
         'safetyChecks': checks,
-        'safetyStatus': isSafe ? SafetyStatus.safe.name : SafetyStatus.notSafe.name,
+        'safetyStatus':
+            isSafe ? SafetyStatus.safe.name : SafetyStatus.notSafe.name,
         'status': isSafe
             ? FlightStatus.readyForAssignment.name
             : FlightStatus.weatherUnsafe.name,
@@ -100,7 +160,6 @@ class FlightEventService {
     }
   }
 
-  /// Assign pilot to flight event
   Future<void> assignPilot({
     required String eventId,
     required String pilotId,
@@ -115,7 +174,6 @@ class FlightEventService {
     }
   }
 
-  /// Assign equipment to flight event
   Future<void> assignEquipment({
     required String eventId,
     required List<String> equipmentIds,
@@ -130,14 +188,24 @@ class FlightEventService {
     }
   }
 
-  /// Mark event as pending customer decision after admin reschedules.
+  /// Admin sets a new date → status becomes reschedulePendingCustomer.
+  /// Stores both the NEW proposed date in [scheduledDate] and keeps the
+  /// ORIGINAL date in [originalDate] so the customer can compare them.
   Future<void> markReschedulePendingCustomer({
     required String eventId,
     required DateTime newDate,
     required String reason,
   }) async {
     try {
+      // Read original date first so we can preserve it
+      final existing = await getFlightEventById(eventId);
+      final originalDate = existing?.scheduledDate;
+
       await _firestore.collection('flight_events').doc(eventId).update({
+        // Keep original date for customer comparison
+        if (originalDate != null)
+          'originalDate': Timestamp.fromDate(originalDate),
+        // New proposed date
         'scheduledDate': Timestamp.fromDate(newDate),
         'rescheduleReason': reason,
         'status': FlightStatus.reschedulePendingCustomer.name,
@@ -148,7 +216,6 @@ class FlightEventService {
     }
   }
 
-  /// Approve and finalize flight event
   Future<void> approveAndFinalizeFlightEvent({
     required String eventId,
     required String adminId,
@@ -156,9 +223,7 @@ class FlightEventService {
   }) async {
     try {
       final event = await getFlightEventById(eventId);
-      if (event == null) {
-        throw Exception('Flight event not found');
-      }
+      if (event == null) throw Exception('Flight event not found');
 
       if (event.safetyStatus != SafetyStatus.safe) {
         throw Exception('Cannot approve flight event with unsafe status');
@@ -179,7 +244,35 @@ class FlightEventService {
     }
   }
 
-  /// Reschedule flight event
+  // ─────────────────────────────────────────────
+  // CUSTOMER ACTIONS
+  // ─────────────────────────────────────────────
+
+  /// Customer accepts  → back to readyForAssignment (admin re-finalizes).
+  /// Customer rejects  → rescheduleRejected (admin will process refund).
+  Future<void> respondToReschedule({
+    required String eventId,
+    required bool accept,
+  }) async {
+    try {
+      final newStatus = accept
+          ? FlightStatus.readyForAssignment.name
+          : FlightStatus.rescheduleRejected.name;
+
+      await _firestore.collection('flight_events').doc(eventId).update({
+        'status': newStatus,
+        'customerRespondedAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    } catch (e) {
+      throw Exception('Failed to respond to reschedule: $e');
+    }
+  }
+
+  // ─────────────────────────────────────────────
+  // SHARED ACTIONS
+  // ─────────────────────────────────────────────
+
   Future<void> rescheduleFlightEvent({
     required String eventId,
     required DateTime newDate,
@@ -196,7 +289,6 @@ class FlightEventService {
     }
   }
 
-  /// Cancel flight event
   Future<void> cancelFlightEvent({
     required String eventId,
     required String reason,
@@ -212,7 +304,6 @@ class FlightEventService {
     }
   }
 
-  /// Update flight event notes
   Future<void> updateNotes({
     required String eventId,
     required String notes,
