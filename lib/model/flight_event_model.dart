@@ -10,6 +10,7 @@ enum FlightStatus {
   approved,
   rescheduled,
   cancelled,
+  waitingEquipmentCheck,
   completed,
 }
 

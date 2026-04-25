@@ -6,7 +6,7 @@ import 'pages/login.dart';
 import 'pages/signup.dart';
 import 'pages/admin/admin_dashboard.dart';
 import 'pages/customer/customer_screen.dart';
-import 'pages/pilot/pilot_flights_screen.dart';
+import 'pages/pilot/pilot_screen.dart';
 import 'services/route_service.dart';
 
 void main() async { //entry point of the app, async allow to use "await" 
@@ -68,7 +68,7 @@ class _MyAppState extends State<MyApp> {
         '/signup': (ctx) => const SignupScreen(),
         '/customer': (ctx) => const CustomerScreen(),
         '/admin/dashboard': (ctx) => const AdminDashboard(),
-      //  '/pilot/flights': (ctx) => const PilotFlightsScreen(),
+        '/pilot/flights': (ctx) => const PilotFlightsScreen(),
       },
       onGenerateRoute: (settings) {
         print(' MyApp: onGenerateRoute called for: ${settings.name}');

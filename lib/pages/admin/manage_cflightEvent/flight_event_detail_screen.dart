@@ -183,30 +183,19 @@ class _FlightEventDetailScreenState extends State<FlightEventDetailScreen> {
   Future<void> _rescheduleEvent() async {
     if (_event == null) return;
 
-    final dateController = TextEditingController(
-      text: DateFormat('yyyy-MM-dd').format(_event!.scheduledDate),
-    );
     final reasonController = TextEditingController();
 
     final result = await showDialog<Map<String, dynamic>>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Reschedule Flight Event'),
+        title: const Text('Request Customer Reschedule'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
-              controller: dateController,
-              decoration: const InputDecoration(
-                labelText: 'New Date (YYYY-MM-DD)',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 16),
-            TextField(
               controller: reasonController,
               decoration: const InputDecoration(
-                labelText: 'Reason',
+                labelText: 'Reason for reschedule',
                 border: OutlineInputBorder(),
               ),
               maxLines: 3,
@@ -217,26 +206,32 @@ class _FlightEventDetailScreenState extends State<FlightEventDetailScreen> {
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
           ElevatedButton(
             onPressed: () => Navigator.pop(context, {
-              'date':   dateController.text,
               'reason': reasonController.text,
             }),
-            child: const Text('Reschedule'),
+            child: const Text('Send Request'),
           ),
         ],
       ),
     );
 
     if (result != null) {
+      final reason = (result['reason'] as String?)?.trim() ?? '';
+      if (reason.isEmpty) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Please provide a reason for the reschedule request.')),
+        );
+        return;
+      }
+
       try {
-        final newDate = DateFormat('yyyy-MM-dd').parse(result['date']);
         await _flightEventService.markReschedulePendingCustomer(
           eventId: widget.eventId,
-          newDate: newDate,
-          reason:  result['reason'],
+          reason: reason,
         );
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Event sent to customer for reschedule confirmation')),
+          const SnackBar(content: Text('Reschedule request sent to customer')),
         );
         _loadData();
       } catch (e) {
@@ -822,14 +817,14 @@ class _ReschedulePendingCard extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              'A reschedule request has been sent to the customer. Waiting for their accept or reject.',
+              'A reschedule request has been sent to the customer. Waiting for them to choose a new available slot.',
               style: TextStyle(color: Colors.grey.shade700, fontSize: 13),
             ),
             if (event.scheduledDate != null) ...[
               const SizedBox(height: 12),
               _InfoRow(
                 icon:  Icons.calendar_today,
-                label: 'Proposed Date',
+                label: 'Current Date',
                 value: DateFormat('MMM dd, yyyy').format(event.scheduledDate),
               ),
             ],

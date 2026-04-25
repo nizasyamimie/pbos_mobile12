@@ -188,25 +188,20 @@ class FlightEventService {
     }
   }
 
-  /// Admin sets a new date → status becomes reschedulePendingCustomer.
-  /// Stores both the NEW proposed date in [scheduledDate] and keeps the
-  /// ORIGINAL date in [originalDate] so the customer can compare them.
+  /// Admin sends a reschedule request to the customer.
+  /// Keeps the current scheduled date in [originalDate] so the customer
+  /// can compare the existing booking before choosing a new slot.
   Future<void> markReschedulePendingCustomer({
     required String eventId,
-    required DateTime newDate,
     required String reason,
   }) async {
     try {
-      // Read original date first so we can preserve it
       final existing = await getFlightEventById(eventId);
       final originalDate = existing?.scheduledDate;
 
       await _firestore.collection('flight_events').doc(eventId).update({
-        // Keep original date for customer comparison
         if (originalDate != null)
           'originalDate': Timestamp.fromDate(originalDate),
-        // New proposed date
-        'scheduledDate': Timestamp.fromDate(newDate),
         'rescheduleReason': reason,
         'status': FlightStatus.reschedulePendingCustomer.name,
         'updatedAt': FieldValue.serverTimestamp(),
@@ -275,17 +270,67 @@ class FlightEventService {
 
   Future<void> rescheduleFlightEvent({
     required String eventId,
-    required DateTime newDate,
     required String reason,
   }) async {
     try {
       await markReschedulePendingCustomer(
         eventId: eventId,
-        newDate: newDate,
         reason: reason,
       );
     } catch (e) {
       throw Exception('Failed to reschedule flight event: $e');
+    }
+  }
+
+  Future<void> updateRescheduleSlot({
+    required String flightEventId,
+    required String bookingId,
+    required String newSlotId,
+  }) async {
+    try {
+      final event = await getFlightEventById(flightEventId);
+      if (event == null) throw Exception('Flight event not found');
+
+      final oldSlotId = event.slotId;
+      final batch = _firestore.batch();
+
+      final newSlotRef = _firestore.collection('slots').doc(newSlotId);
+      final newSnap = await newSlotRef.get();
+      if (!newSnap.exists) {
+        throw Exception('Slot not found');
+      }
+
+      final newSlot = newSnap.data()!;
+      final newDate = (newSlot['date'] as Timestamp).toDate();
+      final newTimeRange = '${newSlot['startTime']} - ${newSlot['endTime']}';
+
+      final flightRef = _firestore.collection('flight_events').doc(flightEventId);
+      batch.update(flightRef, {
+        'slotId': newSlotId,
+        'scheduledDate': Timestamp.fromDate(newDate),
+        'timeRange': newTimeRange,
+        'status': FlightStatus.approved.name,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+      final bookingRef = _firestore.collection('bookings').doc(bookingId);
+      batch.update(bookingRef, {
+        'slotId': newSlotId,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+      final oldSlotRef = _firestore.collection('slots').doc(oldSlotId);
+      batch.update(oldSlotRef, {
+        'isAvailable': true,
+      });
+
+      batch.update(newSlotRef, {
+        'isAvailable': false,
+      });
+
+      await batch.commit();
+    } catch (e) {
+      throw Exception('Failed to update reschedule slot: $e');
     }
   }
 
@@ -317,4 +362,5 @@ class FlightEventService {
       throw Exception('Failed to update notes: $e');
     }
   }
-}
+} 
+
