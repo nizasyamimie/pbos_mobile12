@@ -26,6 +26,9 @@ class _PilotEquipmentGroupDetailScreenState
   Map<String, String> _updatedStatuses = {};
   bool _isLoading = true;
 
+  // Valid statuses
+  static const List<String> _validStatuses = ['good', 'damaged', 'retired'];
+
   @override
   void initState() {
     super.initState();
@@ -62,92 +65,113 @@ class _PilotEquipmentGroupDetailScreenState
     }
   }
 
+  /// Returns the status color based on the status value
+  Color _getStatusColor(String status) {
+    switch (status) {
+      case 'good':
+        return Colors.green;
+      case 'damaged':
+        return Colors.red;
+      case 'retired':
+        return Colors.grey;
+      default:
+        return Colors.grey;
+    }
+  }
+
   void _showStatusDialog(EquipmentModel equipment) {
-    String selectedStatus = _updatedStatuses[equipment.id] ?? equipment.status;
+    // Normalize status — fallback to 'good' if Firestore has an unrecognized value
+    String rawStatus = _updatedStatuses[equipment.id] ?? equipment.status;
+    String selectedStatus =
+        _validStatuses.contains(rawStatus) ? rawStatus : 'good';
 
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text('Update ${equipment.name}'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text('Equipment Status:'),
-            const SizedBox(height: 16),
-            DropdownButton<String>(
-              value: selectedStatus,
-              isExpanded: true,
-              items: const ['good', 'damaged']
-                  .map((status) => DropdownMenuItem(
-                        value: status,
-                        child: Text(
-                          status.toUpperCase(),
-                          style: TextStyle(
-                            fontWeight: FontWeight.w500,
-                            color: status == 'good' ? Colors.green : Colors.red,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Text('Update ${equipment.name}'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('Equipment Status:'),
+              const SizedBox(height: 16),
+              DropdownButton<String>(
+                value: selectedStatus,
+                isExpanded: true,
+                items: _validStatuses
+                    .map((status) => DropdownMenuItem(
+                          value: status,
+                          child: Text(
+                            status.toUpperCase(),
+                            style: TextStyle(
+                              fontWeight: FontWeight.w500,
+                              color: _getStatusColor(status),
+                            ),
                           ),
-                        ),
-                      ))
-                  .toList(),
-              onChanged: (value) {
-                if (value != null) {
-                  selectedStatus = value;
+                        ))
+                    .toList(),
+                onChanged: (value) {
+                  if (value != null) {
+                    setDialogState(() {
+                      selectedStatus = value;
+                    });
+                  }
+                },
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                try {
+                  await FirebaseFirestore.instance
+                      .collection('equipment')
+                      .doc(equipment.id)
+                      .update({
+                    'status': selectedStatus,
+                    'updatedAt': FieldValue.serverTimestamp(),
+                  });
+
+                  if (mounted) {
+                    setState(() {
+                      _updatedStatuses[equipment.id] = selectedStatus;
+                    });
+                    Navigator.pop(context);
+
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                            '${equipment.name} updated to $selectedStatus'),
+                        behavior: SnackBarBehavior.floating,
+                      ),
+                    );
+                  }
+                } catch (e) {
+                  if (mounted) {
+                    Navigator.pop(context);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('Error: $e'),
+                        backgroundColor: Colors.red,
+                      ),
+                    );
+                  }
                 }
               },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _getStatusColor(selectedStatus),
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Save'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              try {
-                // Update equipment status in Firestore
-                await FirebaseFirestore.instance
-                    .collection('equipment')
-                    .doc(equipment.id)
-                    .update({
-                  'status': selectedStatus,
-                  'updatedAt': FieldValue.serverTimestamp(),
-                });
-
-                if (mounted) {
-                  setState(() {
-                    _updatedStatuses[equipment.id] = selectedStatus;
-                  });
-                  Navigator.pop(context);
-
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content:
-                          Text('${equipment.name} updated to $selectedStatus'),
-                      behavior: SnackBarBehavior.floating,
-                    ),
-                  );
-                }
-              } catch (e) {
-                if (mounted) {
-                  Navigator.pop(context);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('Error: $e'),
-                      backgroundColor: Colors.red,
-                    ),
-                  );
-                }
-              }
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: selectedStatus == 'good' ? Colors.green : Colors.red,
-              foregroundColor: Colors.white,
-            ),
-            child: const Text('Save'),
-          ),
-        ],
       ),
     );
   }
@@ -157,7 +181,7 @@ class _PilotEquipmentGroupDetailScreenState
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.groupName),
-        backgroundColor: Colors.blue[800],
+        backgroundColor: Colors.blue[900],
         foregroundColor: Colors.white,
         elevation: 0,
       ),
@@ -221,17 +245,14 @@ class _PilotEquipmentGroupDetailScreenState
                                       vertical: 4,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: currentStatus == 'good'
-                                          ? Colors.green.withOpacity(0.15)
-                                          : Colors.red.withOpacity(0.15),
+                                      color: _getStatusColor(currentStatus)
+                                          .withOpacity(0.15),
                                       borderRadius: BorderRadius.circular(6),
                                     ),
                                     child: Text(
                                       currentStatus.toUpperCase(),
                                       style: TextStyle(
-                                        color: currentStatus == 'good'
-                                            ? Colors.green
-                                            : Colors.red,
+                                        color: _getStatusColor(currentStatus),
                                         fontWeight: FontWeight.w600,
                                         fontSize: 12,
                                       ),
@@ -252,4 +273,4 @@ class _PilotEquipmentGroupDetailScreenState
                 ),
     );
   }
-}
+} 

@@ -16,44 +16,63 @@ class _PilotEquipmentTabState extends State<PilotEquipmentTab> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: StreamBuilder<List<EquipmentGroupModel>>(
-        stream: _equipmentGroupService.getAllGroups(),
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(
-              child: CircularProgressIndicator(),
-            );
-          }
-
-          if (snapshot.hasError) {
-            return Center(
-              child: Text('Error: ${snapshot.error}'),
-            );
-          }
-
-          final equipmentGroups = snapshot.data ?? [];
-
-          if (equipmentGroups.isEmpty) {
-            return const Center(
-              child: Text(
-                'No equipment groups available',
-                style: TextStyle(
-                  fontSize: 16,
-                  color: Colors.grey,
-                ),
+      body: Column(
+        children: [
+          Container(
+            width: double.infinity,
+            color: Colors.blue.shade700,
+            padding: const EdgeInsets.fromLTRB(16, 50, 16, 0), 
+            child: const Text(
+              'Equipment Group',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
               ),
-            );
-          }
+            ),
+          ),
+          Expanded(
+            child: StreamBuilder<List<EquipmentGroupModel>>(
+              stream: _equipmentGroupService.getAllGroups(),
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(
+                    child: CircularProgressIndicator(),
+                  );
+                }
 
-          return ListView.builder(
-            padding: const EdgeInsets.all(16),
-            itemCount: equipmentGroups.length,
-            itemBuilder: (context, index) {
-              final group = equipmentGroups[index];
-              return _buildGroupCard(group);
-            },
-          );
-        },
+                if (snapshot.hasError) {
+                  return Center(
+                    child: Text('Error: ${snapshot.error}'),
+                  );
+                }
+
+                final equipmentGroups = snapshot.data ?? [];
+
+                if (equipmentGroups.isEmpty) {
+                  return const Center(
+                    child: Text(
+                      'No equipment groups available',
+                      style: TextStyle(
+                        fontSize: 16,
+                        color: Colors.grey,
+                      ),
+                    ),
+                  );
+                }
+
+                return ListView.builder(
+                  padding: const EdgeInsets.all(16),
+                  itemCount: equipmentGroups.length,
+                  itemBuilder: (context, index) {
+                    final group = equipmentGroups[index];
+                    return _buildGroupCard(group);
+                  },
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -68,19 +87,15 @@ class _PilotEquipmentTabState extends State<PilotEquipmentTab> {
       child: InkWell(
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute(
-            builder: (context) =>
-                PilotEquipmentGroupDetailScreen(
-                  groupName: group.groupName,
-                  equipmentIds: group.equipmentIds,
-                ),
+            builder: (context) => PilotEquipmentGroupDetailScreen(
+              groupName: group.groupName,
+              equipmentIds: group.equipmentIds,
+            ),
           ),
         ),
         borderRadius: BorderRadius.circular(12),
         child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: 16,
-            vertical: 16,
-          ),
+          padding: const EdgeInsets.all(16),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -117,4 +132,4 @@ class _PilotEquipmentTabState extends State<PilotEquipmentTab> {
       ),
     );
   }
-}
+} 

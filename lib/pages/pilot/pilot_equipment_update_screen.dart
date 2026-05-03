@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../model/equipment_model.dart';
+import '../../model/equipment_group_model.dart';
 import '../../model/flight_event_model.dart';
 import '../../services/equipment_service.dart';
+import '../../services/equipment_group_service.dart';
 
 class PilotEquipmentUpdateScreen extends StatefulWidget {
   final String flightId;
@@ -22,6 +24,7 @@ class PilotEquipmentUpdateScreen extends StatefulWidget {
 class _PilotEquipmentUpdateScreenState
     extends State<PilotEquipmentUpdateScreen> {
   final EquipmentService _equipmentService = EquipmentService();
+  final EquipmentGroupService _equipmentGroupService = EquipmentGroupService();
 
   List<EquipmentModel> _equipmentList = [];
   Map<String, String> _updatedStatuses = {};
@@ -39,11 +42,26 @@ class _PilotEquipmentUpdateScreenState
 
       List<EquipmentModel> equipmentList = [];
 
-      for (final equipmentId in widget.assignedEquipmentIds) {
-        final equipment = await _equipmentService.getEquipmentById(equipmentId);
-        if (equipment != null) {
-          equipmentList.add(equipment);
-          _updatedStatuses[equipment.id] = equipment.status;
+      // assignedEquipmentIds contains equipment GROUP IDs, not individual equipment IDs
+      for (final groupId in widget.assignedEquipmentIds) {
+        // Fetch the equipment group
+        final groupDoc = await FirebaseFirestore.instance
+            .collection('equipment_groups')
+            .doc(groupId)
+            .get();
+
+        if (groupDoc.exists) {
+          final group = EquipmentGroupModel.fromFirestore(groupDoc);
+
+          // Get all individual equipment from this group
+          for (final equipmentId in group.equipmentIds) {
+            final equipment =
+                await _equipmentService.getEquipmentById(equipmentId);
+            if (equipment != null) {
+              equipmentList.add(equipment);
+              _updatedStatuses[equipment.id] = equipment.status;
+            }
+          }
         }
       }
 

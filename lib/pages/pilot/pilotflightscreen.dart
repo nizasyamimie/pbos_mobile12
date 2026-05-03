@@ -28,7 +28,7 @@ class _PilotFlightsState extends State<PilotFlights>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(length: 2, vsync: this);
     _loadPilotId();
   }
 
@@ -51,42 +51,6 @@ class _PilotFlightsState extends State<PilotFlights>
           _pilotId = pilot?.id;
         });
       }
-    }
-  }
-
-  // ─────────────────────────────────────────────
-  // LOGOUT
-  // ─────────────────────────────────────────────
-
-  Future<void> _handleLogout() async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16)),
-        title: const Text('Logout'),
-        content: const Text('Are you sure you want to logout?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(context, true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.red,
-              foregroundColor: Colors.white,
-            ),
-            child: const Text('Logout'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirm == true) {
-      await authService.logout();
-      if (!mounted) return;
-      Navigator.of(context).pushReplacementNamed('/');
     }
   }
 
@@ -147,12 +111,10 @@ class _PilotFlightsState extends State<PilotFlights>
 
           final all = snapshot.data ?? [];
 
-          // Show only approved flights as upcoming
           final upcomingFlights = all
-              .where((f) => f.status == FlightStatus.approved)
+              .where((f) => f.status == FlightStatus.readyForAssignment)
               .toList();
 
-          // Show only completed flights
           final completedFlights = all
               .where((f) => f.status == FlightStatus.completed)
               .toList();
@@ -172,31 +134,21 @@ class _PilotFlightsState extends State<PilotFlights>
   }) {
     return Column(
       children: [
-        // ── Green Header (same as customer) ──
+        // ── Blue Header ──
         Container(
-          color: Colors.green[800],
+          color: Colors.blue[800],
           padding: const EdgeInsets.fromLTRB(16, 50, 16, 0),
           width: double.infinity,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    'My Flights',
-                    style: TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.logout, color: Colors.white),
-                    onPressed: _handleLogout,
-                    tooltip: 'Logout',
-                  ),
-                ],
+              const Text(
+                'My Flights',
+                style: TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white,
+                ),
               ),
               const SizedBox(height: 16),
               TabBar(
@@ -204,7 +156,6 @@ class _PilotFlightsState extends State<PilotFlights>
                 tabs: const [
                   Tab(text: 'Upcoming'),
                   Tab(text: 'Completed'),
-                  Tab(text: 'Equipment'),
                 ],
               ),
             ],
@@ -216,7 +167,6 @@ class _PilotFlightsState extends State<PilotFlights>
             children: [
               _buildUpcomingTab(upcomingFlights),
               _buildCompletedTab(completedFlights),
-              const PilotEquipmentTab(),
             ],
           ),
         ),
@@ -269,7 +219,7 @@ class _PilotFlightsState extends State<PilotFlights>
   Widget _buildFlightCard(FlightEventModel flight) {
     final fmt = DateFormat('EEE, dd MMM yyyy');
     final statusColor = _getStatusColor(flight.status);
-    final isApproved = flight.status == FlightStatus.approved;
+    final isApproved = flight.status == FlightStatus.readyForAssignment;
     final isCompleted = flight.status == FlightStatus.completed;
 
     return Container(
@@ -300,8 +250,8 @@ class _PilotFlightsState extends State<PilotFlights>
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 12, vertical: 4),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                 decoration: BoxDecoration(
                   color: statusColor.withOpacity(0.15),
                   borderRadius: BorderRadius.circular(20),
@@ -323,8 +273,7 @@ class _PilotFlightsState extends State<PilotFlights>
           // Time range
           Row(
             children: [
-              const Icon(Icons.access_time,
-                  size: 16, color: Colors.grey),
+              const Icon(Icons.access_time, size: 16, color: Colors.grey),
               const SizedBox(width: 6),
               Text(
                 flight.timeRange,
@@ -333,11 +282,10 @@ class _PilotFlightsState extends State<PilotFlights>
             ],
           ),
           const SizedBox(height: 6),
-          // Customer count
+          // Customer name
           Row(
             children: [
-              const Icon(Icons.people,
-                  size: 16, color: Colors.grey),
+              const Icon(Icons.people, size: 16, color: Colors.grey),
               const SizedBox(width: 6),
               FutureBuilder<String>(
                 future: _getFirstCustomerName(flight.customerIds),
@@ -364,7 +312,7 @@ class _PilotFlightsState extends State<PilotFlights>
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    flight.notes!,
+                    flight.notes!,   
                     style: TextStyle(
                       fontStyle: FontStyle.italic,
                       color: Colors.grey[600],
@@ -420,8 +368,8 @@ class _PilotFlightsState extends State<PilotFlights>
           ] else if (isCompleted) ...[
             Center(
               child: Container(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 16, vertical: 8),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 decoration: BoxDecoration(
                   color: Colors.grey[200],
                   borderRadius: BorderRadius.circular(20),
@@ -448,8 +396,8 @@ class _PilotFlightsState extends State<PilotFlights>
 
   Future<void> _startFlight(FlightEventModel flight) async {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: const Text('Flight started'),
+      const SnackBar(
+        content: Text('Flight started'),
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -457,7 +405,6 @@ class _PilotFlightsState extends State<PilotFlights>
 
   Future<void> _markFlightDone(FlightEventModel flight) async {
     try {
-      // Update flight status to "waitingEquipmentCheck"
       await FirebaseFirestore.instance
           .collection('flight_events')
           .doc(flight.id)
@@ -467,7 +414,6 @@ class _PilotFlightsState extends State<PilotFlights>
       });
 
       if (mounted) {
-        // Navigate to Equipment Update Screen
         await Navigator.of(context).push(
           MaterialPageRoute(
             builder: (context) => PilotEquipmentUpdateScreen(
@@ -499,4 +445,4 @@ class _PilotFlightsState extends State<PilotFlights>
   Widget _buildErrorState(String message) {
     return Center(child: Text(message));
   }
-}
+} 
