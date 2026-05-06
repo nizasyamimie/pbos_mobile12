@@ -74,6 +74,7 @@ class FlightEventService {
 
   /// Stream of only the reschedule-pending events for the current customer.
   /// Used if you ever need just this subset separately.
+  /// customer card that admin want to reschedules
   Stream<List<FlightEventModel>> getCustomerRescheduleFlights() {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return const Stream.empty();
@@ -362,5 +363,14 @@ class FlightEventService {
       throw Exception('Failed to update notes: $e');
     }
   }
+  Future<String> getPilotName(String? pilotId) async {
+  if (pilotId == null || pilotId.isEmpty) return 'Not Assigned';
+  final doc = await FirebaseFirestore.instance
+      .collection('pilots')
+      .doc(pilotId)
+      .get();
+  return doc.data()?['name'] ?? 'Unknown';
+}
 } 
+
 

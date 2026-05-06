@@ -1,8 +1,10 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../model/flight_event_model.dart';
 import '../../services/flight_event_service.dart';
 import 'paragliding_schedule.dart';
+import '../../services/booking_action_service.dart';
 
 class FlightsScreen extends StatefulWidget {
   const FlightsScreen({Key? key}) : super(key: key);
@@ -11,8 +13,8 @@ class FlightsScreen extends StatefulWidget {
 }
 class _FlightsScreenState extends State<FlightsScreen>
     with SingleTickerProviderStateMixin {
-  final FlightEventService _flightEventService =
-      FlightEventService();
+  final FlightEventService _flightEventService =FlightEventService();
+  final BookingActionService _bookingActionService = BookingActionService();  
   late final TabController _tabController;
 
   @override
@@ -128,6 +130,64 @@ class _FlightsScreenState extends State<FlightsScreen>
     );
   }
 
+  Future<void> _handleCancelFlight(FlightEventModel flight) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      title: const Row(
+        children: [
+          Icon(Icons.warning_amber_rounded, color: Colors.red),
+          SizedBox(width: 8),
+          Text('Cancel Flight'),
+        ],
+      ),
+      content: const Text(
+        'Are you sure you want to cancel this flight? A refund will be processed.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text('Go Back'),
+        ),
+        ElevatedButton(
+          onPressed: () => Navigator.pop(ctx, true),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: Colors.red,
+            foregroundColor: Colors.white,
+          ),
+          child: const Text('Confirm Cancel'),
+        ),
+      ],
+    ),
+  );
+
+  if (confirmed != true) return;
+  try {
+    final currentUser = FirebaseAuth.instance.currentUser;
+    if (currentUser == null) throw Exception('User not authenticated');
+
+    await _bookingActionService.createCancellationAction(
+      flightEventId: flight.id,
+      bookingId: flight.bookingId,
+      customerId: currentUser.uid,
+      cancellationReason: 'Customer requested cancellation',
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Text('Flight cancelled. Refund will be processed.'),
+        backgroundColor: Colors.red[700],
+      ),
+    );
+  } catch (e) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Something went wrong: $e')),
+    );
+  }
+}
+
   // ─────────────────────────────────────────────
   // BUILD
   // ─────────────────────────────────────────────
@@ -162,7 +222,9 @@ class _FlightsScreenState extends State<FlightsScreen>
           final upcomingFlights = all
               .where((f) =>
           f.status ==
-              FlightStatus.approved)
+              FlightStatus.approved ||
+              f.status ==
+                  FlightStatus.readyForAssignment)
               .toList();
           final completedFlights = all
               .where((f) =>
@@ -308,7 +370,7 @@ class _FlightsScreenState extends State<FlightsScreen>
       FlightEventModel flight) {
     final fmt =
     DateFormat(
-        'EEE, dd MMM yyyy • hh:mm a');
+        'EEE, dd MMM yyyy');
     final bookingDate = flight.scheduledDate;
     return Container(
       padding:
@@ -333,9 +395,8 @@ class _FlightsScreenState extends State<FlightsScreen>
             ),
           ),
           const SizedBox(height: 10),
-          Text(
-              'Booking: '
-                  '${fmt.format(bookingDate)}'),
+          Text('Slot date: ''${fmt.format(bookingDate)}'),
+          Text('slot time: ${flight.timeRange}'),
           if (flight.rescheduleReason != null && flight.rescheduleReason!.isNotEmpty) ...[
             const SizedBox(height: 8),
             Text(
@@ -383,24 +444,74 @@ class _FlightsScreenState extends State<FlightsScreen>
   // UPCOMING CARD
   // ─────────────────────────────────────────────
 
-  Widget _buildUpcomingFlightCard(
-      FlightEventModel flight) {
-    final fmt =
-    DateFormat('EEE, dd MMM yyyy');
-    return Container(
-      padding:
-      const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius:
-        BorderRadius.circular(14),
-      ),
-      child: Text(
-          fmt.format(
-              flight.scheduledDate)),
-    );
+  Widget _buildUpcomingFlightCard(FlightEventModel flight) {
+  final fmt = DateFormat('EEE, dd MMM yyyy');
+  return Container(
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(14),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          fmt.format(flight.scheduledDate),
+          style: const TextStyle(
+            fontWeight: FontWeight.bold,
+            fontSize: 16,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Slot Time: ${flight.timeRange}',
+          style: const TextStyle(
+            fontWeight: FontWeight.w500,
+            color: Colors.black87,
+          ),
+        ),
+        const SizedBox(height: 4),
+        if (flight.assignedPilotId != null)
+          FutureBuilder<String>(
+            future: _flightEventService.getPilotName(flight.assignedPilotId!),
+            builder: (context, snapshot) {
+              final pilotName = snapshot.data ?? 'Loading...';
+              return Text(
+                'Pilot: $pilotName',
+                style: const TextStyle(color: Colors.grey),
+              );
+            },
+          ),
+        const SizedBox(height: 14),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: () => _openRescheduleCalendar(flight),
+                child: const Text('Reschedule'),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: OutlinedButton(
+                onPressed: () => _handleCancelFlight(flight),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.red,
+                  side: const BorderSide(color: Colors.red),
+                ),
+                child: const Text('Cancel'),
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+}
 
-  }
+// ─────────────────────────────────────────────
+// COMPLETED TAB
+// ─────────────────────────────────────────────
   Widget _buildCompletedTab(
       List<FlightEventModel>
       completedFlights) {

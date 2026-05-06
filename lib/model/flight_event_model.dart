@@ -43,7 +43,6 @@ class FlightEventModel {
   final Timestamp createdAt;
   final Timestamp? updatedAt;
   final Timestamp? customerRespondedAt;
-  final String? finalizedBy;
 
   FlightEventModel({
     required this.id,
@@ -64,7 +63,6 @@ class FlightEventModel {
     required this.createdAt,
     this.updatedAt,
     this.customerRespondedAt,
-    this.finalizedBy,
   });
 
   // ── Convenience getters ──────────────────────
@@ -96,7 +94,6 @@ class FlightEventModel {
       'createdAt': createdAt,
       'updatedAt': updatedAt ?? FieldValue.serverTimestamp(),
       'customerRespondedAt': customerRespondedAt,
-      'finalizedBy': finalizedBy,
     };
   }
 
@@ -151,7 +148,6 @@ class FlightEventModel {
       createdAt: data['createdAt'] as Timestamp? ?? Timestamp.now(),
       updatedAt: data['updatedAt'] as Timestamp?,
       customerRespondedAt: data['customerRespondedAt'] as Timestamp?,
-      finalizedBy: data['finalizedBy'] as String?,
     );
   }
 
@@ -195,7 +191,6 @@ class FlightEventModel {
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       customerRespondedAt: customerRespondedAt ?? this.customerRespondedAt,
-      finalizedBy: finalizedBy ?? this.finalizedBy,
     );
   }
 } 
