@@ -5,7 +5,7 @@ import '../../../services/pilot_service.dart';
 import '../../../services/equipment_group_service.dart';
 import '../../../model/flight_event_model.dart';
 import '../../../model/pilot_model.dart';
-import '../../../model/equipment_group_model.dart'; // ← changed from equipment_model.dart
+import '../../../model/equipment_group_model.dart';
 import '../../../shared/utils/safety_decision_tree.dart';
 
 class FlightEventDetailScreen extends StatefulWidget {
@@ -27,7 +27,7 @@ class _FlightEventDetailScreenState extends State<FlightEventDetailScreen> {
 
   FlightEventModel? _event;
   List<PilotModel> _availablePilots = [];
-  List<EquipmentGroupModel> _availableEquipment = []; // ← changed from EquipmentModel
+  List<EquipmentGroupModel> _availableEquipment = [];
 
   bool _isLoading = true;
 
@@ -55,10 +55,9 @@ class _FlightEventDetailScreenState extends State<FlightEventDetailScreen> {
   Future<void> _loadData() async {
     setState(() => _isLoading = true);
     try {
-      // All three start simultaneously
       final eventFuture     = _flightEventService.getFlightEventById(widget.eventId);
       final pilotsFuture    = _pilotService.getActivePilots();
-      final equipmentFuture = _equipmentGroupService.getAllGroups().first; // ← .first converts Stream to Future
+      final equipmentFuture = _equipmentGroupService.getAllGroups().first;
 
       final event     = await eventFuture;
       final pilots    = await pilotsFuture;
@@ -178,6 +177,47 @@ class _FlightEventDetailScreenState extends State<FlightEventDetailScreen> {
     }
   }
 
+  // ── Confirm flight (readyForFlight → approved) ──────────────────────────
+
+  Future<void> _confirmFlight() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Confirm Flight'),
+        content: const Text(
+          'Pilot and equipment are assigned. Confirm this flight is ready to proceed?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
+            child: const Text('Confirm Flight'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    try {
+      await _flightEventService.updateFlightStatus(
+        eventId: widget.eventId,
+        status:  FlightStatus.readyForFlight,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Flight confirmed and approved')));
+      _loadData();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
+    }
+  }
+
   // ── Reschedule ──────────────────────────────────────────────────────────
 
   Future<void> _rescheduleEvent() async {
@@ -205,9 +245,7 @@ class _FlightEventDetailScreenState extends State<FlightEventDetailScreen> {
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
           ElevatedButton(
-            onPressed: () => Navigator.pop(context, {
-              'reason': reasonController.text,
-            }),
+            onPressed: () => Navigator.pop(context, {'reason': reasonController.text}),
             child: const Text('Send Request'),
           ),
         ],
@@ -227,7 +265,7 @@ class _FlightEventDetailScreenState extends State<FlightEventDetailScreen> {
       try {
         await _flightEventService.markReschedulePendingCustomer(
           eventId: widget.eventId,
-          reason: reason,
+          reason:  reason,
         );
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
@@ -344,6 +382,14 @@ class _FlightEventDetailScreenState extends State<FlightEventDetailScreen> {
               const SizedBox(height: 16),
             ],
 
+            if (event.status == FlightStatus.readyForFlight) ...[
+              _ReadyForFlightCard(
+                event:     event,
+                onConfirm: _confirmFlight,
+              ),
+              const SizedBox(height: 16),
+            ],
+
             if (event.status == FlightStatus.reschedulePendingCustomer) ...[
               _ReschedulePendingCard(event: event),
               const SizedBox(height: 16),
@@ -425,27 +471,29 @@ class _StatusBadge extends StatelessWidget {
 
   Color get _color {
     switch (status) {
-      case FlightStatus.weatherCheck:             return Colors.teal;
-      case FlightStatus.weatherUnsafe:            return Colors.deepOrange;
-      case FlightStatus.readyForAssignment:       return Colors.indigo;
+      case FlightStatus.weatherCheck:              return Colors.teal;
+      case FlightStatus.weatherUnsafe:             return Colors.deepOrange;
+      case FlightStatus.readyForAssignment:        return Colors.indigo;
+      case FlightStatus.readyForFlight:            return Colors.green.shade700;
       case FlightStatus.reschedulePendingCustomer: return Colors.amber;
-      case FlightStatus.approved:                 return Colors.green;
-      case FlightStatus.cancelled:                return Colors.red;
-      case FlightStatus.completed:                return Colors.blue;
-      default:                                    return Colors.grey;
+      case FlightStatus.approved:                  return Colors.green;
+      case FlightStatus.cancelled:                 return Colors.red;
+      case FlightStatus.completed:                 return Colors.blue;
+      default:                                     return Colors.grey;
     }
   }
 
   String get _label {
     switch (status) {
-      case FlightStatus.weatherCheck:             return 'Weather Check';
-      case FlightStatus.weatherUnsafe:            return 'Weather Unsafe';
-      case FlightStatus.readyForAssignment:       return 'Ready for Assignment';
+      case FlightStatus.weatherCheck:              return 'Weather Check';
+      case FlightStatus.weatherUnsafe:             return 'Weather Unsafe';
+      case FlightStatus.readyForAssignment:        return 'Ready for Assignment';
+      case FlightStatus.readyForFlight:            return 'Ready for Flight';
       case FlightStatus.reschedulePendingCustomer: return 'Pending Customer';
-      case FlightStatus.approved:                 return 'Approved';
-      case FlightStatus.cancelled:                return 'Cancelled';
-      case FlightStatus.completed:                return 'Completed';
-      default:                                    return status.name;
+      case FlightStatus.approved:                  return 'Approved';
+      case FlightStatus.cancelled:                 return 'Cancelled';
+      case FlightStatus.completed:                 return 'Completed';
+      default:                                     return status.name;
     }
   }
 
@@ -664,7 +712,7 @@ class _WeatherUnsafeCard extends StatelessWidget {
 class _AssignmentCard extends StatelessWidget {
   final FlightEventModel event;
   final List<PilotModel> availablePilots;
-  final List<EquipmentGroupModel> availableEquipment; // ← changed from EquipmentModel
+  final List<EquipmentGroupModel> availableEquipment;
   final ValueChanged<String?> onAssignPilot;
   final ValueChanged<String?> onAssignEquipment;
 
@@ -721,9 +769,11 @@ class _AssignmentCard extends StatelessWidget {
 
             // Equipment group dropdown
             DropdownButtonFormField<String>(
-              value: event.assignedEquipmentIds.isNotEmpty ? event.assignedEquipmentIds.first : null, // ← changed from assignedEquipmentIds.firstOrNull
+              value: event.assignedEquipmentIds.isNotEmpty
+                  ? event.assignedEquipmentIds.first
+                  : null,
               decoration: InputDecoration(
-                labelText: 'Add Equipment ',
+                labelText: 'Add Equipment',
                 border: const OutlineInputBorder(),
                 prefixIcon: const Icon(Icons.build),
                 suffixIcon: event.assignedEquipmentIds.isNotEmpty
@@ -733,7 +783,7 @@ class _AssignmentCard extends StatelessWidget {
               items: availableEquipment
                   .map((e) => DropdownMenuItem(
                         value: e.id,
-                        child: Text(e.groupName), // ← changed from '${e.name} (${e.type})'
+                        child: Text(e.groupName),
                       ))
                   .toList(),
               onChanged: onAssignEquipment,
@@ -779,6 +829,78 @@ class _AssignmentCard extends StatelessWidget {
                 ),
               ),
             ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ── Ready for Flight Card ─────────────────────────────────────────────────────
+
+class _ReadyForFlightCard extends StatelessWidget {
+  final FlightEventModel event;
+  final VoidCallback onConfirm;
+
+  const _ReadyForFlightCard({required this.event, required this.onConfirm});
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      color: Colors.green.shade50,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: Colors.green.shade300),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.flight_takeoff, color: Colors.green.shade700),
+                const SizedBox(width: 8),
+                Text(
+                  'Ready for Flight',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.green.shade700,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Pilot and equipment have been assigned. Confirm to approve the flight.',
+              style: TextStyle(color: Colors.grey.shade700, fontSize: 13),
+            ),
+            const SizedBox(height: 12),
+            _InfoRow(
+              icon:  Icons.flight_takeoff,
+              label: 'Pilot',
+              value: event.assignedPilotId ?? '—',
+            ),
+            _InfoRow(
+              icon:  Icons.build,
+              label: 'Equipment',
+              value: '${event.assignedEquipmentIds.length} item(s) assigned',
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: onConfirm,
+                icon:  const Icon(Icons.check_circle),
+                label: const Text('Confirm & Approve Flight'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.green.shade700,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                ),
+              ),
+            ),
           ],
         ),
       ),

@@ -112,7 +112,8 @@ class _PilotFlightsState extends State<PilotFlights>
           final all = snapshot.data ?? [];
 
           final upcomingFlights = all
-              .where((f) => f.status == FlightStatus.readyForAssignment)
+              .where((f) => f.status == FlightStatus.readyForFlight ||
+                  f.status == FlightStatus.waitingEquipmentCheck)
               .toList();
 
           final completedFlights = all
@@ -219,7 +220,7 @@ class _PilotFlightsState extends State<PilotFlights>
   Widget _buildFlightCard(FlightEventModel flight) {
     final fmt = DateFormat('EEE, dd MMM yyyy');
     final statusColor = _getStatusColor(flight.status);
-    final isApproved = flight.status == FlightStatus.readyForAssignment;
+    final isApproved = flight.status == FlightStatus.readyForFlight;
     final isCompleted = flight.status == FlightStatus.completed;
 
     return Container(

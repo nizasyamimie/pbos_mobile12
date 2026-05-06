@@ -5,6 +5,7 @@ enum FlightStatus {
   weatherCheck,
   weatherUnsafe,
   readyForAssignment,
+  readyForFlight,              // ← pilot + equipment assigned, awaiting admin confirmation
   reschedulePendingCustomer,
   rescheduleRejected,
   approved,
@@ -66,10 +67,11 @@ class FlightEventModel {
   });
 
   // ── Convenience getters ──────────────────────
-  bool get isApproved => status == FlightStatus.approved;
-  bool get isSafe => safetyStatus == SafetyStatus.safe;
-  bool get hasPilot => assignedPilotId != null && assignedPilotId!.isNotEmpty;
-  bool get hasEquipment => assignedEquipmentIds.isNotEmpty;
+  bool get isApproved        => status == FlightStatus.approved;
+  bool get isReadyForFlight  => status == FlightStatus.readyForFlight;
+  bool get isSafe            => safetyStatus == SafetyStatus.safe;
+  bool get hasPilot          => assignedPilotId != null && assignedPilotId!.isNotEmpty;
+  bool get hasEquipment      => assignedEquipmentIds.isNotEmpty;
   bool get isPendingCustomerResponse =>
       status == FlightStatus.reschedulePendingCustomer;
 
@@ -123,8 +125,7 @@ class FlightEventModel {
     final scheduledDate =
         (data['scheduledDate'] as Timestamp?)?.toDate() ?? DateTime.now();
 
-    final originalDate =
-        (data['originalDate'] as Timestamp?)?.toDate();
+    final originalDate = (data['originalDate'] as Timestamp?)?.toDate();
 
     return FlightEventModel(
       id: doc.id,

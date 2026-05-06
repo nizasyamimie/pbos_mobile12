@@ -224,7 +224,7 @@ class _FlightsScreenState extends State<FlightsScreen>
           f.status ==
               FlightStatus.approved ||
               f.status ==
-                  FlightStatus.readyForAssignment)
+                  FlightStatus.readyForFlight)
               .toList();
           final completedFlights = all
               .where((f) =>

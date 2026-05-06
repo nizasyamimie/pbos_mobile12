@@ -63,7 +63,6 @@ class FlightEventService {
 
     return _firestore
         .collection('flight_events')
-        // customerIds is a List<String> in Firestore, so use arrayContains
         .where('customerIds', arrayContains: user.uid)
         .orderBy('scheduledDate', descending: false)
         .snapshots()
@@ -73,8 +72,6 @@ class FlightEventService {
   }
 
   /// Stream of only the reschedule-pending events for the current customer.
-  /// Used if you ever need just this subset separately.
-  /// customer card that admin want to reschedules
   Stream<List<FlightEventModel>> getCustomerRescheduleFlights() {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return const Stream.empty();
@@ -145,13 +142,12 @@ class FlightEventService {
   }) async {
     try {
       final weatherSafe = checks['weather'] == true;
-      final isSafe = weatherSafe;
 
       await _firestore.collection('flight_events').doc(eventId).update({
         'safetyChecks': checks,
         'safetyStatus':
-            isSafe ? SafetyStatus.safe.name : SafetyStatus.notSafe.name,
-        'status': isSafe
+            weatherSafe ? SafetyStatus.safe.name : SafetyStatus.notSafe.name,
+        'status': weatherSafe
             ? FlightStatus.readyForAssignment.name
             : FlightStatus.weatherUnsafe.name,
         'updatedAt': FieldValue.serverTimestamp(),
@@ -161,13 +157,23 @@ class FlightEventService {
     }
   }
 
+  /// Assign a pilot to the event.
+  /// Automatically transitions to [readyForFlight] if equipment is also assigned.
   Future<void> assignPilot({
     required String eventId,
     required String pilotId,
   }) async {
     try {
+      final event = await getFlightEventById(eventId);
+      if (event == null) throw Exception('Flight event not found');
+
+      final hasEquipment = event.assignedEquipmentIds.isNotEmpty;
+
       await _firestore.collection('flight_events').doc(eventId).update({
         'assignedPilotId': pilotId,
+        // Auto-advance to readyForFlight when both pilot and equipment are set
+        if (hasEquipment)
+          'status': FlightStatus.readyForFlight.name,
         'updatedAt': FieldValue.serverTimestamp(),
       });
     } catch (e) {
@@ -175,17 +181,44 @@ class FlightEventService {
     }
   }
 
+  /// Assign equipment to the event.
+  /// Automatically transitions to [readyForFlight] if a pilot is also assigned.
   Future<void> assignEquipment({
     required String eventId,
     required List<String> equipmentIds,
   }) async {
     try {
+      final event = await getFlightEventById(eventId);
+      if (event == null) throw Exception('Flight event not found');
+
+      final hasPilot = event.assignedPilotId != null &&
+          event.assignedPilotId!.isNotEmpty;
+
       await _firestore.collection('flight_events').doc(eventId).update({
         'assignedEquipmentIds': equipmentIds,
+        // Auto-advance to readyForFlight when both pilot and equipment are set
+        if (hasPilot && equipmentIds.isNotEmpty)
+          'status': FlightStatus.readyForFlight.name,
         'updatedAt': FieldValue.serverTimestamp(),
       });
     } catch (e) {
       throw Exception('Failed to assign equipment: $e');
+    }
+  }
+
+  /// Directly update the flight status.
+  /// Used by the UI to confirm a [readyForFlight] event → [approved].
+  Future<void> updateFlightStatus({
+    required String eventId,
+    required FlightStatus status,
+  }) async {
+    try {
+      await _firestore.collection('flight_events').doc(eventId).update({
+        'status': status.name,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    } catch (e) {
+      throw Exception('Failed to update flight status: $e');
     }
   }
 
@@ -244,7 +277,7 @@ class FlightEventService {
   // CUSTOMER ACTIONS
   // ─────────────────────────────────────────────
 
-  /// Customer accepts  → back to readyForAssignment (admin re-finalizes).
+  /// Customer accepts  → back to weatherCheck (admin re-finalizes).
   /// Customer rejects  → rescheduleRejected (admin will process refund).
   Future<void> respondToReschedule({
     required String eventId,
@@ -252,7 +285,7 @@ class FlightEventService {
   }) async {
     try {
       final newStatus = accept
-          ? FlightStatus.readyForAssignment.name
+          ? FlightStatus.weatherCheck.name
           : FlightStatus.rescheduleRejected.name;
 
       await _firestore.collection('flight_events').doc(eventId).update({
@@ -297,15 +330,14 @@ class FlightEventService {
 
       final newSlotRef = _firestore.collection('slots').doc(newSlotId);
       final newSnap = await newSlotRef.get();
-      if (!newSnap.exists) {
-        throw Exception('Slot not found');
-      }
+      if (!newSnap.exists) throw Exception('Slot not found');
 
       final newSlot = newSnap.data()!;
       final newDate = (newSlot['date'] as Timestamp).toDate();
       final newTimeRange = '${newSlot['startTime']} - ${newSlot['endTime']}';
 
-      final flightRef = _firestore.collection('flight_events').doc(flightEventId);
+      final flightRef =
+          _firestore.collection('flight_events').doc(flightEventId);
       batch.update(flightRef, {
         'slotId': newSlotId,
         'scheduledDate': Timestamp.fromDate(newDate),
@@ -321,13 +353,9 @@ class FlightEventService {
       });
 
       final oldSlotRef = _firestore.collection('slots').doc(oldSlotId);
-      batch.update(oldSlotRef, {
-        'isAvailable': true,
-      });
+      batch.update(oldSlotRef, {'isAvailable': true});
 
-      batch.update(newSlotRef, {
-        'isAvailable': false,
-      });
+      batch.update(newSlotRef, {'isAvailable': false});
 
       await batch.commit();
     } catch (e) {
@@ -363,14 +391,13 @@ class FlightEventService {
       throw Exception('Failed to update notes: $e');
     }
   }
+
   Future<String> getPilotName(String? pilotId) async {
-  if (pilotId == null || pilotId.isEmpty) return 'Not Assigned';
-  final doc = await FirebaseFirestore.instance
-      .collection('pilots')
-      .doc(pilotId)
-      .get();
-  return doc.data()?['name'] ?? 'Unknown';
+    if (pilotId == null || pilotId.isEmpty) return 'Not Assigned';
+    final doc = await FirebaseFirestore.instance
+        .collection('pilots')
+        .doc(pilotId)
+        .get();
+    return doc.data()?['name'] ?? 'Unknown';
+  }
 }
-} 
-
-

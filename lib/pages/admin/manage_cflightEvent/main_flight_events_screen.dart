@@ -19,6 +19,7 @@ class _ManageFlightEventsScreenState extends State<ManageFlightEventsScreen> {
     FlightStatus.weatherCheck,
     FlightStatus.weatherUnsafe,
     FlightStatus.readyForAssignment,
+    FlightStatus.readyForFlight,                // ← added
     FlightStatus.reschedulePendingCustomer,
   ];
 
@@ -126,6 +127,8 @@ class _ManageFlightEventsScreenState extends State<ManageFlightEventsScreen> {
         return 'Weather Unsafe';
       case FlightStatus.readyForAssignment:
         return 'Ready for Assignment';
+      case FlightStatus.readyForFlight:
+        return 'Ready for Flight';
       case FlightStatus.reschedulePendingCustomer:
         return 'Pending Customer Response';
       default:
@@ -148,6 +151,8 @@ class _FlightEventCard extends StatelessWidget {
         return Colors.deepOrange;
       case FlightStatus.readyForAssignment:
         return Colors.indigo;
+      case FlightStatus.readyForFlight:
+        return Colors.green.shade700;
       case FlightStatus.reschedulePendingCustomer:
         return Colors.amber.shade700;
       default:
@@ -163,6 +168,8 @@ class _FlightEventCard extends StatelessWidget {
         return 'Weather Unsafe';
       case FlightStatus.readyForAssignment:
         return 'Ready for Assignment';
+      case FlightStatus.readyForFlight:
+        return 'Ready for Flight';
       case FlightStatus.reschedulePendingCustomer:
         return 'Pending Customer';
       default:
@@ -178,6 +185,8 @@ class _FlightEventCard extends StatelessWidget {
         return Icons.warning_amber_rounded;
       case FlightStatus.readyForAssignment:
         return Icons.assignment_ind;
+      case FlightStatus.readyForFlight:
+        return Icons.flight_takeoff;
       case FlightStatus.reschedulePendingCustomer:
         return Icons.hourglass_top;
       default:
@@ -280,4 +289,4 @@ class _FlightEventCard extends StatelessWidget {
       ),
     );
   }
-}
+} 
