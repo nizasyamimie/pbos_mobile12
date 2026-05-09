@@ -7,9 +7,10 @@ import 'manage_report/reports_screen.dart';
 import 'manage_cflightEvent/main_flight_events_screen.dart';
 import '../../services/weather_screen.dart';
 import 'manage_booking_flight/calendarANDpending.dart';
+import 'manage_booking_requests/pending_booking_requests_screen.dart';
 
 class AdminDashboard extends StatefulWidget {
-  const AdminDashboard({Key? key}) : super(key: key);
+  const AdminDashboard({super.key});
 
   @override
   State<AdminDashboard> createState() => _AdminDashboardState();
@@ -145,7 +146,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
 }
 
 class OperationsBottomSheet extends StatelessWidget {
-  const OperationsBottomSheet({Key? key}) : super(key: key);
+  const OperationsBottomSheet({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -184,54 +185,81 @@ class OperationsBottomSheet extends StatelessWidget {
           const SizedBox(height: 32),
 
           // Menu buttons
-          Row(
+          Wrap(
+            runSpacing: 16,
+            spacing: 16,
             children: [
-              _buildMenuButton(
-                context: context,
-                icon: Icons.event,
-                label: 'Bookings',
-                color: Colors.blue,
-                onTap: () {
-                  Navigator.pop(context); // Close bottom sheet
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const CalendarAndPendingScreen(),
-                    ),
-                  );
-                },
+              SizedBox(
+                width: MediaQuery.of(context).size.width / 2 - 32,
+                child: _buildMenuButton(
+                  context: context,
+                  icon: Icons.event,
+                  label: 'Bookings',
+                  color: Colors.blue,
+                  onTap: () {
+                    Navigator.pop(context); // Close bottom sheet
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const CalendarAndPendingScreen(),
+                      ),
+                    );
+                  },
+                ),
               ),
-              const SizedBox(width: 16),
-              _buildMenuButton(
-                context: context,
-                icon: Icons.calendar_today,
-                label: 'Events',
-                color: Colors.green,
-                onTap: () {
-                  Navigator.pop(context); // Close bottom sheet
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const ManageFlightEventsScreen(),
-                    ),
-                  );
-                },
+              SizedBox(
+                width: MediaQuery.of(context).size.width / 2 - 32,
+                child: _buildMenuButton(
+                  context: context,
+                  icon: Icons.pending_actions,
+                  label: 'Requests',
+                  color: Colors.purple,
+                  onTap: () {
+                    Navigator.pop(context); // Close bottom sheet
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const PendingBookingRequestsScreen(),
+                      ),
+                    );
+                  },
+                ),
               ),
-              const SizedBox(width: 16),
-              _buildMenuButton(
-                context: context,
-                icon: Icons.cloud,
-                label: 'Weather',
-                color: Colors.orange,
-                onTap: () {
-                  Navigator.pop(context); // Close bottom sheet
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const WeatherScreen(),
-                    ),
-                  );
-                },
+              SizedBox(
+                width: MediaQuery.of(context).size.width / 2 - 32,
+                child: _buildMenuButton(
+                  context: context,
+                  icon: Icons.calendar_today,
+                  label: 'Events',
+                  color: Colors.green,
+                  onTap: () {
+                    Navigator.pop(context); // Close bottom sheet
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const ManageFlightEventsScreen(),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              SizedBox(
+                width: MediaQuery.of(context).size.width / 2 - 32,
+                child: _buildMenuButton(
+                  context: context,
+                  icon: Icons.cloud,
+                  label: 'Weather',
+                  color: Colors.orange,
+                  onTap: () {
+                    Navigator.pop(context); // Close bottom sheet
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const WeatherScreen(),
+                      ),
+                    );
+                  },
+                ),
               ),
             ],
           ),

@@ -141,7 +141,7 @@ class _ParaglidingScheduleScreenState
           .showSnackBar(
         const SnackBar(
           content:
-          Text('Reschedule successful!'),
+          Text('New slot selected. Flight moved to weather check.'),
           backgroundColor:
           Colors.green,
         ),

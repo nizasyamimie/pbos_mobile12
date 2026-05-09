@@ -1,17 +1,20 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import '../../model/booking_action_model.dart';
 import '../../model/flight_event_model.dart';
 import '../../services/flight_event_service.dart';
 import 'paragliding_schedule.dart';
 import '../../services/booking_action_service.dart';
 
 class FlightsScreen extends StatefulWidget {
-  const FlightsScreen({Key? key}) : super(key: key);
+  const FlightsScreen({super.key});
+
   @override
-  _FlightsScreenState createState() => _FlightsScreenState();
+  FlightsScreenState createState() => FlightsScreenState();
 }
-class _FlightsScreenState extends State<FlightsScreen>
+class FlightsScreenState extends State<FlightsScreen>
     with SingleTickerProviderStateMixin {
   final FlightEventService _flightEventService =FlightEventService();
   final BookingActionService _bookingActionService = BookingActionService();  
@@ -30,22 +33,121 @@ class _FlightsScreenState extends State<FlightsScreen>
   }
 
   // ─────────────────────────────────────────────
-  // OPEN RESCHEDULE CALENDAR
+  // OPEN RESCHEDULE CALENDAR (ONLY AFTER APPROVAL)
   // ─────────────────────────────────────────────
-  void _openRescheduleCalendar(
-      FlightEventModel flight,
-      ) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) =>
-            ParaglidingScheduleScreen(
-              isReschedule: true,
-              bookingId: flight.bookingId,
-              flightEventId: flight.id,
-            ),
+  Future<void> _openRescheduleCalendar(
+    FlightEventModel flight,
+  ) async {
+    try {
+      final action = await _bookingActionService.getCurrentRescheduleAction(flight.id);
+      if (action == null) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('No reschedule request found. Please request a reschedule first.'),
+          ),
+        );
+        return;
+      }
+
+      if (action.status == BookingActionStatus.pendingAdminReview) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Your reschedule request is pending admin approval.'),
+          ),
+        );
+        return;
+      }
+
+      if (action.status == BookingActionStatus.rejected) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Your reschedule request was rejected. Please contact support.'),
+          ),
+        );
+        return;
+      }
+
+      if (action.status != BookingActionStatus.approved) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Reschedule request cannot proceed at this time.'),
+          ),
+        );
+        return;
+      }
+
+      if (!mounted) return;
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => ParaglidingScheduleScreen(
+            isReschedule: true,
+            bookingId: flight.bookingId,
+            flightEventId: flight.id,
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to open reschedule calendar: $e')),
+      );
+    }
+  }
+
+  Future<void> _requestReschedule(FlightEventModel flight) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Request Reschedule'),
+        content: const Text('Send a reschedule request to the admin?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Send Request'),
+          ),
+        ],
       ),
     );
+
+    if (confirmed != true) return;
+
+    try {
+      final currentUser = FirebaseAuth.instance.currentUser;
+      if (currentUser == null) {
+        throw Exception('User not authenticated');
+      }
+
+      await _bookingActionService.createRescheduleAction(
+        flightEventId: flight.id,
+        bookingId: flight.bookingId,
+        customerId: currentUser.uid,
+        requestedNewDate: Timestamp.fromDate(flight.scheduledDate),
+        requestedTimeSlot: flight.timeRange,
+        rescheduleReason: 'Customer requested reschedule',
+      );
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Reschedule request sent to admin.'),
+          backgroundColor: Colors.green,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to request reschedule: $e')),
+      );
+    }
   }
 
   // ─────────────────────────────────────────────
@@ -426,11 +528,8 @@ class _FlightsScreenState extends State<FlightsScreen>
               Expanded(
                 child:
                 ElevatedButton(
-                  onPressed: () =>
-                      _openRescheduleCalendar(
-                          flight),
-                  child:
-                  const Text('Choose New Time'),
+                  onPressed: () => _openRescheduleCalendar(flight),
+                  child: const Text('Choose New Time'),
                 ),
               ),
             ],
@@ -487,7 +586,7 @@ class _FlightsScreenState extends State<FlightsScreen>
           children: [
             Expanded(
               child: OutlinedButton(
-                onPressed: () => _openRescheduleCalendar(flight),
+                onPressed: () => _requestReschedule(flight),
                 child: const Text('Reschedule'),
               ),
             ),

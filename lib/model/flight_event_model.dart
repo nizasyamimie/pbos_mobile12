@@ -41,6 +41,8 @@ class FlightEventModel {
 
   final String? cancelReason;
   final String? notes;
+  final String? currentRescheduleActionId;
+  final String? currentCancelActionId;
   final Timestamp createdAt;
   final Timestamp? updatedAt;
   final Timestamp? customerRespondedAt;
@@ -61,6 +63,8 @@ class FlightEventModel {
     this.originalDate,
     this.cancelReason,
     this.notes,
+    this.currentRescheduleActionId,
+    this.currentCancelActionId,
     required this.createdAt,
     this.updatedAt,
     this.customerRespondedAt,
@@ -93,6 +97,8 @@ class FlightEventModel {
           originalDate != null ? Timestamp.fromDate(originalDate!) : null,
       'cancelReason': cancelReason,
       'notes': notes,
+      'currentRescheduleActionId': currentRescheduleActionId,
+      'currentCancelActionId': currentCancelActionId,
       'createdAt': createdAt,
       'updatedAt': updatedAt ?? FieldValue.serverTimestamp(),
       'customerRespondedAt': customerRespondedAt,
@@ -146,6 +152,8 @@ class FlightEventModel {
       originalDate: originalDate,
       cancelReason: data['cancelReason'] as String?,
       notes: data['notes'] as String?,
+      currentRescheduleActionId: data['currentRescheduleActionId'] as String?,
+      currentCancelActionId: data['currentCancelActionId'] as String?,
       createdAt: data['createdAt'] as Timestamp? ?? Timestamp.now(),
       updatedAt: data['updatedAt'] as Timestamp?,
       customerRespondedAt: data['customerRespondedAt'] as Timestamp?,
@@ -168,6 +176,8 @@ class FlightEventModel {
     DateTime? originalDate,
     String? cancelReason,
     String? notes,
+    String? currentRescheduleActionId,
+    String? currentCancelActionId,
     Timestamp? createdAt,
     Timestamp? updatedAt,
     Timestamp? customerRespondedAt,
@@ -189,6 +199,8 @@ class FlightEventModel {
       originalDate: originalDate ?? this.originalDate,
       cancelReason: cancelReason ?? this.cancelReason,
       notes: notes ?? this.notes,
+      currentRescheduleActionId: currentRescheduleActionId ?? this.currentRescheduleActionId,
+      currentCancelActionId: currentCancelActionId ?? this.currentCancelActionId,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       customerRespondedAt: customerRespondedAt ?? this.customerRespondedAt,

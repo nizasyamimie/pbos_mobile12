@@ -1,6 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import '../model/booking_action_model.dart';
 import '../model/flight_event_model.dart';
+import 'booking_action_service.dart';
 
 class FlightEventService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -325,8 +327,20 @@ class FlightEventService {
       final event = await getFlightEventById(flightEventId);
       if (event == null) throw Exception('Flight event not found');
 
-      final oldSlotId = event.slotId;
-      final batch = _firestore.batch();
+      final bookingActionService = BookingActionService();
+      final action = await bookingActionService.getCurrentRescheduleAction(flightEventId);
+
+      if (action == null) {
+        throw Exception('No reschedule action found for this flight');
+      }
+
+      if (action.actionType != BookingActionType.reschedule) {
+        throw Exception('Current action is not a reschedule request');
+      }
+
+      if (action.status != BookingActionStatus.approved) {
+        throw Exception('Reschedule request has not been approved yet');
+      }
 
       final newSlotRef = _firestore.collection('slots').doc(newSlotId);
       final newSnap = await newSlotRef.get();
@@ -336,25 +350,40 @@ class FlightEventService {
       final newDate = (newSlot['date'] as Timestamp).toDate();
       final newTimeRange = '${newSlot['startTime']} - ${newSlot['endTime']}';
 
-      final flightRef =
-          _firestore.collection('flight_events').doc(flightEventId);
+      final oldSlotRef = _firestore.collection('slots').doc(event.slotId);
+      final flightRef = _firestore.collection('flight_events').doc(flightEventId);
+      final bookingRef = _firestore.collection('bookings').doc(bookingId);
+      final actionRef = _firestore.collection('booking_actions').doc(action.id);
+
+      final batch = _firestore.batch();
+
+      batch.update(actionRef, {
+        'status': 'executed',
+        'executedAt': Timestamp.now(),
+        'lastModifiedAt': Timestamp.now(),
+        'rescheduleData': {
+          ...action.rescheduleData!.toJson(),
+          'approvedNewDate': Timestamp.fromDate(newDate),
+          'approvedTimeSlot': newTimeRange,
+        },
+      });
+
       batch.update(flightRef, {
         'slotId': newSlotId,
         'scheduledDate': Timestamp.fromDate(newDate),
         'timeRange': newTimeRange,
-        'status': FlightStatus.approved.name,
+        'assignedPilotId': null,
+        'assignedEquipmentIds': [],
+        'status': FlightStatus.weatherCheck.name,
         'updatedAt': FieldValue.serverTimestamp(),
       });
 
-      final bookingRef = _firestore.collection('bookings').doc(bookingId);
       batch.update(bookingRef, {
         'slotId': newSlotId,
         'updatedAt': FieldValue.serverTimestamp(),
       });
 
-      final oldSlotRef = _firestore.collection('slots').doc(oldSlotId);
       batch.update(oldSlotRef, {'isAvailable': true});
-
       batch.update(newSlotRef, {'isAvailable': false});
 
       await batch.commit();

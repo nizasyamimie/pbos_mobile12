@@ -150,6 +150,9 @@ class BookingActionService {
           .doc(flightEventId)
           .update({
             'currentRescheduleActionId': actionRef.id,
+            'originalDate': Timestamp.fromDate(flight.scheduledDate),
+            'rescheduleReason': rescheduleReason,
+            'status': FlightStatus.reschedulePendingCustomer.name,
           });
 
       return actionRef.id;
@@ -327,8 +330,6 @@ class BookingActionService {
   Future<void> adminApproveReschedule({
     required String actionId,
     required String adminId,
-    required Timestamp approvedNewDate,
-    required String approvedTimeSlot,
     String? adminNotes,
   }) async {
     try {
@@ -351,8 +352,6 @@ class BookingActionService {
         throw Exception('This action is not a reschedule request');
       }
 
-      final rescheduleData = action.rescheduleData!;
-
       // Update booking action
       await _firestore
           .collection(_collectionName)
@@ -361,11 +360,6 @@ class BookingActionService {
             'status': 'approved',
             'adminApprovedAt': Timestamp.now(),
             'adminApprovedBy': adminId,
-            'rescheduleData': {
-              ...rescheduleData.toJson(),
-              'approvedNewDate': approvedNewDate,
-              'approvedTimeSlot': approvedTimeSlot,
-            },
             'adminNotes': adminNotes,
             'lastModifiedAt': Timestamp.now(),
           });
@@ -800,6 +794,24 @@ class BookingActionService {
       return BookingAction.fromFirestore(snapshot.docs.first);
     } catch (e) {
       throw Exception('Failed to fetch pending action for flight: $e');
+    }
+  }
+
+  /// Get most recent reschedule action for a flight event
+  Future<BookingAction?> getCurrentRescheduleAction(String flightEventId) async {
+    try {
+      final snapshot = await _firestore
+          .collection(_collectionName)
+          .where('flightEventId', isEqualTo: flightEventId)
+          .where('actionType', isEqualTo: BookingActionType.reschedule.name)
+          .orderBy('createdAt', descending: true)
+          .limit(1)
+          .get();
+
+      if (snapshot.docs.isEmpty) return null;
+      return BookingAction.fromFirestore(snapshot.docs.first);
+    } catch (e) {
+      throw Exception('Failed to fetch current reschedule action: $e');
     }
   }
 }
