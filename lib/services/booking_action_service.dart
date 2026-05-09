@@ -1,5 +1,4 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import '../model/booking_action_model.dart';
 import '../model/flight_event_model.dart';
 
@@ -161,6 +160,98 @@ class BookingActionService {
     }
   }
 
+  /// Create an admin-initiated reschedule request that follows the same
+  /// customer reschedule flow and allows the customer to immediately choose
+  /// a new slot without another approval step.
+  Future<String> createAdminRequestedRescheduleAction({
+    required String flightEventId,
+    required String bookingId,
+    required String customerId,
+    required String adminId,
+    required String rescheduleReason,
+  }) async {
+    try {
+      final flightDoc = await _firestore
+          .collection('flight_events')
+          .doc(flightEventId)
+          .get();
+
+      if (!flightDoc.exists) {
+        throw Exception('Flight event not found');
+      }
+
+      final flight = FlightEventModel.fromFirestore(flightDoc);
+      final requestedNewDate = Timestamp.fromDate(flight.scheduledDate);
+      final requestedTimeSlot = flight.timeRange;
+
+      final (isValid, errors) = await validateReschedule(
+        flightEventId: flightEventId,
+        customerId: customerId,
+        requestedNewDate: requestedNewDate,
+      );
+
+      if (!isValid) {
+        throw Exception('Validation failed: ${errors.join(', ')}');
+      }
+
+      final now = DateTime.now();
+      final hoursBeforeFlight = flight.scheduledDate.difference(now).inHours;
+
+      final previousReschedules = await _firestore
+          .collection(_collectionName)
+          .where('bookingId', isEqualTo: bookingId)
+          .where('actionType', isEqualTo: 'reschedule')
+          .where('status', isEqualTo: 'executed')
+          .get();
+
+      final actionRef = _firestore.collection(_collectionName).doc();
+
+      final rescheduleData = RescheduleData(
+        requestedNewDate: requestedNewDate,
+        requestedTimeSlot: requestedTimeSlot,
+        rescheduleReason: rescheduleReason,
+        rescheduleCount: previousReschedules.docs.length + 1,
+        isWithinRescheduleLimit: previousReschedules.docs.length < 1,
+      );
+
+      final action = BookingAction(
+        id: actionRef.id,
+        bookingId: bookingId,
+        flightEventId: flightEventId,
+        customerId: customerId,
+        actionType: BookingActionType.reschedule,
+        createdAt: Timestamp.now(),
+        status: BookingActionStatus.approved,
+        submittedAt: Timestamp.now(),
+        requestedBy: adminId,
+        adminApprovedAt: Timestamp.now(),
+        adminApprovedBy: adminId,
+        originalFlightDate: requestedNewDate,
+        hoursBeforeFlight: hoursBeforeFlight,
+        isValidByBusinessRules: isValid,
+        validationErrors: errors.isEmpty ? null : errors,
+        rescheduleData: rescheduleData,
+        lastModifiedAt: Timestamp.now(),
+      );
+
+      await actionRef.set(action.toJson());
+
+      await _firestore
+          .collection('flight_events')
+          .doc(flightEventId)
+          .update({
+            'currentRescheduleActionId': actionRef.id,
+            'originalDate': Timestamp.fromDate(flight.scheduledDate),
+            'rescheduleReason': rescheduleReason,
+            'status': FlightStatus.reschedulePendingCustomer.name,
+          });
+
+      return actionRef.id;
+    } catch (e) {
+      throw Exception('Failed to create admin reschedule action: $e');
+    }
+  }
+
   // ─────────────────────────────────────────────
   // CANCELLATION OPERATIONS
   // ─────────────────────────────────────────────
@@ -187,7 +278,7 @@ class BookingActionService {
 
       // TODO: Get original price from booking or flight_event
       // For now, using placeholder - should be fetched from booking
-      const originalPrice = 100.0;
+      const originalPrice = 18.0;
 
       int refundPercentage = 0;
       String refundReason = '';

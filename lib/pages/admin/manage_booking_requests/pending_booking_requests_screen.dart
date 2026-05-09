@@ -29,6 +29,7 @@ class _PendingBookingRequestsScreenState extends State<PendingBookingRequestsScr
           adminId: currentUser.uid,
         );
       } else {
+        
         final approvedAmount = action.cancellationData?.refundCalculated.estimatedRefundAmount ?? 0;
         await _bookingActionService.adminApproveCancellation(
           actionId: action.id,
@@ -208,7 +209,7 @@ class _PendingBookingRequestsScreenState extends State<PendingBookingRequestsScr
                 Expanded(
                   child: ElevatedButton(
                     onPressed: _isProcessing ? null : () => _approveAction(action),
-                    child: const Text('Return Refund'),
+                    child: const Text('Approve'),
                   ),
                 ),
               ],

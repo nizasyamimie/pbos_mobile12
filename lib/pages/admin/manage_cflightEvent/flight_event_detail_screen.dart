@@ -1,5 +1,7 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import '../../../services/booking_action_service.dart';
 import '../../../services/flight_event_service.dart';
 import '../../../services/pilot_service.dart';
 import '../../../services/equipment_group_service.dart';
@@ -21,6 +23,7 @@ class FlightEventDetailScreen extends StatefulWidget {
 }
 
 class _FlightEventDetailScreenState extends State<FlightEventDetailScreen> {
+  final BookingActionService _bookingActionService = BookingActionService();
   final FlightEventService _flightEventService = FlightEventService();
   final PilotService _pilotService = PilotService();
   final EquipmentGroupService _equipmentGroupService = EquipmentGroupService();
@@ -263,9 +266,23 @@ class _FlightEventDetailScreenState extends State<FlightEventDetailScreen> {
       }
 
       try {
-        await _flightEventService.markReschedulePendingCustomer(
-          eventId: widget.eventId,
-          reason:  reason,
+        final event = _event;
+        if (event == null || event.customerIds.isEmpty) {
+          throw Exception('Event data is missing or customer information is unavailable.');
+        }
+
+        final currentUser = FirebaseAuth.instance.currentUser;
+        final adminId = currentUser?.uid;
+        if (adminId == null) {
+          throw Exception('Admin user is not authenticated.');
+        }
+
+        await _bookingActionService.createAdminRequestedRescheduleAction(
+          flightEventId: widget.eventId,
+          bookingId: event.bookingId,
+          customerId: event.customerIds.first,
+          adminId: adminId,
+          rescheduleReason: reason,
         );
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(

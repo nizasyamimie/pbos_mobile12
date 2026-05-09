@@ -37,7 +37,7 @@ class ReportService {
 
       // Calculate salary for each pilot
       final List<PilotSalaryReport> reports = [];
-      const double salaryPerFlight = 500.0; // Adjust based on your business logic
+      const double salaryPerFlight = 100.0; // Adjust based on your business logic
 
       for (var entry in pilotFlights.entries) {
         final pilotId = entry.key;
@@ -94,7 +94,7 @@ class ReportService {
         if (status == 'approved') {
           approvedBookings++;
           // Assume booking price - adjust based on your pricing logic
-          totalRevenue += 1500.0; // Example price per booking
+          totalRevenue += 180.0; // Example price per booking
         }
         if (status == 'rejected') {
           cancelledBookings++;

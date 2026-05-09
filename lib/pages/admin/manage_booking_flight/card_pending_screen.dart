@@ -166,12 +166,17 @@ class _BookingCardState extends State<_BookingCard> {
               ),
               const SizedBox(height: 4),
               // Participants
-              Row(
-                children: [
-                  const Icon(Icons.group, size: 16, color: Colors.grey),
-                  const SizedBox(width: 4),
-                ],
-              ),
+              // Submitted at
+Row(
+  children: [
+    const Icon(Icons.calendar_today, size: 16, color: Colors.grey),
+    const SizedBox(width: 4),
+    Text(
+      'Submitted: ${DateFormat('MMM dd, yyyy, hh:mm a').format(widget.booking.createdAt.toDate())}',
+      style: const TextStyle(color: Colors.grey),
+    ),
+  ],
+),
               // Payment proof indicator
               if (widget.booking.paymentProofUrl != null) ...[
                 const SizedBox(height: 8),
