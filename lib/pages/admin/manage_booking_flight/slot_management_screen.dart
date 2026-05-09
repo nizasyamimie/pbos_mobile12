@@ -34,11 +34,14 @@ class _AdminSlotManagementScreenState extends State<AdminSlotManagementScreen> {
   @override
   void initState() {
     super.initState();
+    _selectedDate = DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day);
     _loadSlotsForDate(_selectedDate);
   }
 
   Future<void> _loadSlotsForDate(DateTime date) async {
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+    });
     try {
       final slots = await _slotService.getSlotsByDate(date);
       setState(() {
@@ -81,8 +84,136 @@ class _AdminSlotManagementScreenState extends State<AdminSlotManagementScreen> {
     }
   }
 
+  void _onDateSelected(DateTime selectedDay, DateTime focusedDay) {
+    setState(() {
+      _selectedDate = selectedDay;
+      _focusedDate = focusedDay;
+    });
+    _loadSlotsForDate(selectedDay);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SingleChildScrollView(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Calendar Card - Fixed height like the reference
+              Card(
+                elevation: 4,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: TableCalendar(
+                  firstDay: DateTime.now().subtract(const Duration(days: 365)),
+                  lastDay: DateTime.now().add(const Duration(days: 365)),
+                  focusedDay: _focusedDate,
+                  selectedDayPredicate: (day) => isSameDay(_selectedDate, day),
+                  onDaySelected: _onDateSelected,
+                  headerStyle: const HeaderStyle(
+                    formatButtonVisible: false,
+                    titleCentered: true,
+                  ),
+                  calendarStyle: const CalendarStyle(
+                    todayDecoration: BoxDecoration(
+                      color: Colors.blue,
+                      shape: BoxShape.circle,
+                    ),
+                    selectedDecoration: BoxDecoration(
+                      color: Colors.green,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 24),
+              
+              // Slots Section Header
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    '         Slots for Selected Date',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              
+              // Slots List
+              if (_isLoading)
+                const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(32.0),
+                    child: CircularProgressIndicator(),
+                  ),
+                ),
+              if (!_isLoading && _slots.isEmpty)
+                Center(
+                  child: Column(
+                    children: [
+                      Icon(
+                        Icons.schedule_outlined,
+                        size: 64,
+                        color: Colors.grey[400],
+                      ),
+                      const SizedBox(height: 16),
+                      const Text(
+                        'No slots available',
+                        style: TextStyle(
+                          fontSize: 16,
+                          color: Colors.grey,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      ElevatedButton.icon(
+                        onPressed: _generateSlotsForDate,
+                        icon: const Icon(Icons.add),
+                        label: const Text('Generate Slots'),
+                      ),
+                    ],
+                  ),
+                ),
+              if (!_isLoading && _slots.isNotEmpty)
+                ListView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: _slots.length,
+                  itemBuilder: (context, index) {
+                    final slot = _slots[index];
+                    return AdminSlotCard(
+                      slot: slot,
+                      onEdit: () => _editSlot(slot),
+                      onDelete: () => _showDeleteConfirmation(slot.id),
+                      onViewBooking: slot.bookingId != null 
+                          ? () => _navigateToBookingDetail(slot.bookingId!)
+                          : null,
+                    );
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _navigateToBookingDetail(String bookingId) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => BookingDetailScreen(bookingId: bookingId),
+      ),
+    );
+  }
+
   Future<void> _editSlot(Slot slot) async {
-    // Show dialog to edit slot
     final result = await showDialog<Map<String, dynamic>>(
       context: context,
       builder: (context) => EditSlotDialog(slot: slot),
@@ -103,184 +234,6 @@ class _AdminSlotManagementScreenState extends State<AdminSlotManagementScreen> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      
-        children: [
-          SizedBox(
-            height: 400,
-            child: TableCalendar(
-            firstDay: DateTime.now().subtract(const Duration(days: 365)),
-            lastDay: DateTime.now().add(const Duration(days: 365)),
-            focusedDay: _focusedDate,
-            selectedDayPredicate: (day) => isSameDay(_selectedDate, day),
-            onDaySelected: (selectedDay, focusedDay) {
-              setState(() {
-                _selectedDate = selectedDay;
-                _focusedDate = focusedDay;
-              });
-              _loadSlotsForDate(selectedDay);
-            },
-            headerStyle: const HeaderStyle(
-              formatButtonVisible: false,
-            ),
-            calendarStyle: const CalendarStyle(
-              todayDecoration: BoxDecoration(
-                color: Colors.blue,
-                shape: BoxShape.circle,
-              ),
-              selectedDecoration: BoxDecoration(
-                color: Colors.green,
-                shape: BoxShape.circle,
-              ),
-            ),
-          ),
-        ),
-          const SizedBox(height: 16),
-          Expanded(
-            child: _isLoading
-                ? const Center(child: CircularProgressIndicator())
-                : _slots.isEmpty
-                    ? Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const Text('No slots for selected date'),
-                            const SizedBox(height: 16),
-                            ElevatedButton(
-                              onPressed: _generateSlotsForDate,
-                              child: const Text('Generate Slots'),
-                            ),
-                          ],
-                        ),
-                      )
-                    : ListView.builder(
-                        itemCount: _slots.length,
-                        itemBuilder: (context, index) {
-                          final slot = _slots[index];
-                          return Card(
-                            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                            elevation: 4,
-                            child: Padding(
-                              padding: const EdgeInsets.all(16),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Icon(
-                                        Icons.access_time,
-                                        color: slot.bookingId != null 
-                                            ? Colors.orange 
-                                            : slot.isAvailable 
-                                                ? Colors.green 
-                                                : Colors.red,
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Text(
-                                        '${slot.startTime} - ${slot.endTime}',
-                                        style: const TextStyle(
-                                          fontSize: 18,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                      if (slot.bookingId != null) ...[
-                                        const SizedBox(width: 8),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 8,
-                                            vertical: 4,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: Colors.orange.withOpacity(0.2),
-                                            borderRadius: BorderRadius.circular(12),
-                                          ),
-                                          child: const Text(
-                                            'BOOKED',
-                                            style: TextStyle(
-                                              color: Colors.orange,
-                                              fontSize: 10,
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                  const SizedBox(height: 16),
-                                  SizedBox(
-                                    width: double.infinity,
-                                    child: Row(
-                                      children: [
-                                        if (slot.bookingId != null) ...[
-                                          Expanded(
-                                            child: ElevatedButton(
-                                              onPressed: () {
-                                                Navigator.push(
-                                                  context,
-                                                  MaterialPageRoute(
-                                                    builder: (context) => BookingDetailScreen(
-                                                      bookingId: slot.bookingId!,
-                                                    ),
-                                                  ),
-                                                );
-                                              },
-                                              style: ElevatedButton.styleFrom(
-                                                backgroundColor: Colors.green,
-                                                padding: const EdgeInsets.symmetric(vertical: 12),
-                                              ),
-                                              child: const Text(
-                                                'View Booking',
-                                                style: TextStyle(fontSize: 16),
-                                              ),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 8),
-                                        ],
-                                        Expanded(
-                                          child: ElevatedButton(
-                                            onPressed: () => _editSlot(slot),
-                                            style: ElevatedButton.styleFrom(
-                                              backgroundColor: Colors.blue,
-                                              padding: const EdgeInsets.symmetric(vertical: 12),
-                                            ),
-                                            child: const Text(
-                                              'Edit',
-                                              style: TextStyle(fontSize: 16),
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 8),
-                                        Expanded(
-                                          child: ElevatedButton(
-                                            onPressed: () => _showDeleteConfirmation(slot.id),
-                                            style: ElevatedButton.styleFrom(
-                                              backgroundColor: Colors.red,
-                                              padding: const EdgeInsets.symmetric(vertical: 12),
-                                            ),
-                                            child: const Text(
-                                              'Delete',
-                                              style: TextStyle(fontSize: 16),
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
-                        
-                      
-        
-                        },
-                      ),
-          ),
-        ],
-      );
-  }   
   void _showDeleteConfirmation(String slotId) {
     showDialog(
       context: context,
@@ -297,9 +250,137 @@ class _AdminSlotManagementScreenState extends State<AdminSlotManagementScreen> {
               Navigator.of(context).pop();
               _deleteSlot(slotId);
             },
-            child: const Text('Delete'),
+            child: const Text('Delete', style: TextStyle(color: Colors.red)),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class AdminSlotCard extends StatelessWidget {
+  final Slot slot;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+  final VoidCallback? onViewBooking;
+
+  const AdminSlotCard({
+    Key? key,
+    required this.slot,
+    required this.onEdit,
+    required this.onDelete,
+    this.onViewBooking,
+  }) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      elevation: 2,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Slot Time & Status
+            Row(
+              children: [
+                Icon(
+                  Icons.access_time,
+                  color: slot.bookingId != null 
+                      ? Colors.orange 
+                      : slot.isAvailable 
+                          ? Colors.green 
+                          : Colors.red,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    '${slot.startTime} - ${slot.endTime}',
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                if (slot.bookingId != null)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: Colors.orange.withOpacity(0.2),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Text(
+                      'BOOKED',
+                      style: TextStyle(
+                        color: Colors.orange,
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            
+            // Action Buttons
+            SizedBox(
+              width: double.infinity,
+              child: Row(
+                children: [
+                  if (onViewBooking != null) ...[
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: onViewBooking,
+                        label: const Text('View'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.green,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: onEdit,
+                      icon: const Icon(Icons.edit, size: 16),
+                      label: const Text('Edit'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.blue,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: onDelete,
+                      icon: const Icon(Icons.delete, size: 16),
+                      label: const Text('Delete'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.red,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -317,7 +398,6 @@ class EditSlotDialog extends StatefulWidget {
 class _EditSlotDialogState extends State<EditSlotDialog> {
   late TextEditingController _startTimeController;
   late TextEditingController _endTimeController;
-  late TextEditingController _capacityController;
   late String _status;
 
   @override
@@ -332,13 +412,13 @@ class _EditSlotDialogState extends State<EditSlotDialog> {
   void dispose() {
     _startTimeController.dispose();
     _endTimeController.dispose();
-    _capacityController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       title: const Text('Edit Slot'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
@@ -347,15 +427,12 @@ class _EditSlotDialogState extends State<EditSlotDialog> {
             controller: _startTimeController,
             decoration: const InputDecoration(labelText: 'Start Time (HH:MM)'),
           ),
+          const SizedBox(height: 16),
           TextField(
             controller: _endTimeController,
             decoration: const InputDecoration(labelText: 'End Time (HH:MM)'),
           ),
-          TextField(
-            controller: _capacityController,
-            decoration: const InputDecoration(labelText: 'Capacity'),
-            keyboardType: TextInputType.number,
-          ),
+          const SizedBox(height: 16),
           DropdownButtonFormField<String>(
             value: _status,
             decoration: const InputDecoration(labelText: 'Status'),
@@ -374,7 +451,7 @@ class _EditSlotDialogState extends State<EditSlotDialog> {
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Cancel'),
         ),
-        TextButton(
+        ElevatedButton(
           onPressed: () {
             final updates = {
               'startTime': _startTimeController.text,
