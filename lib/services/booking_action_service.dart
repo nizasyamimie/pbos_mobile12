@@ -278,7 +278,7 @@ class BookingActionService {
 
       // TODO: Get original price from booking or flight_event
       // For now, using placeholder - should be fetched from booking
-      const originalPrice = 18.0;
+      const originalPrice = 180.0;
 
       int refundPercentage = 0;
       String refundReason = '';

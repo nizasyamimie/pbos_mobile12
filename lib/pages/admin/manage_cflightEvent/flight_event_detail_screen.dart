@@ -39,10 +39,25 @@ class _FlightEventDetailScreenState extends State<FlightEventDetailScreen> {
   bool _isWeatherChecking = false;
   WeatherData? _autoWeatherData;
 
+  // Weather input controllers for manual override
+  final _windSpeedController = TextEditingController();
+  final _visibilityController = TextEditingController();
+  final _conditionController = TextEditingController();
+  final _humidityController = TextEditingController();
+
   @override
   void initState() {
     super.initState();
     _loadData();
+  }
+
+  @override
+  void dispose() {
+    _windSpeedController.dispose();
+    _visibilityController.dispose();
+    _conditionController.dispose();
+    _humidityController.dispose();
+    super.dispose();
   }
 
   Future<void> _loadData() async {
@@ -74,12 +89,10 @@ class _FlightEventDetailScreenState extends State<FlightEventDetailScreen> {
     }
   }
 
-  // ── Weather check using SafetyDecisionTree ──────────────────────────────
+  // ── Auto weather check using WeatherService ─────────────────────────────
 
   Future<void> _autoCheckWeather() async {
-    if (_event == null || _event!.status != FlightStatus.weatherCheck) {
-      return;
-    }
+    if (_event == null || _event!.status != FlightStatus.weatherCheck) return;
 
     setState(() {
       _isWeatherChecking = true;
@@ -88,31 +101,87 @@ class _FlightEventDetailScreenState extends State<FlightEventDetailScreen> {
 
     try {
       final weatherData = await _weatherService.getWeatherData();
-      final isSafe = SafetyDecisionTree.isSafeToFly(
-        windSpeed:  weatherData.windSpeed,
-        visibility: weatherData.visibility,
-        condition:  weatherData.condition,
-        humidity:   weatherData.humidity,
-      );
-
-      await _flightEventService.updateSafetyChecks(
-        eventId: widget.eventId,
-        checks: {'weather': isSafe},
-      );
 
       if (!mounted) return;
-      setState(() => _autoWeatherData = weatherData);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Automatic weather check completed: ${isSafe ? 'SAFE' : 'UNSAFE'}')),
-      );
-      await _loadData();
+      setState(() {
+        _autoWeatherData = weatherData;
+        // Pre-fill manual fields with auto data so the user can tweak if needed
+        _windSpeedController.text = weatherData.windSpeed.toStringAsFixed(1);
+        _visibilityController.text = weatherData.visibility.toString();
+        _conditionController.text = weatherData.condition;
+        _humidityController.text = weatherData.humidity.toString();
+      });
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Automatic weather check failed: $e')),
+        SnackBar(content: Text('Auto weather fetch failed: $e')),
       );
     } finally {
       if (mounted) setState(() => _isWeatherChecking = false);
+    }
+  }
+
+  // ── Manual weather check using SafetyDecisionTree ───────────────────────
+
+  Future<void> _submitWeatherCheck() async {
+    final windSpeed  = double.tryParse(_windSpeedController.text);
+    final visibility = int.tryParse(_visibilityController.text);
+    final condition  = _conditionController.text.trim();
+    final humidity   = int.tryParse(_humidityController.text);
+
+    if (windSpeed == null || visibility == null || condition.isEmpty || humidity == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please fill in all weather fields')),
+      );
+      return;
+    }
+
+    final isSafe = SafetyDecisionTree.isSafeToFly(
+      windSpeed:  windSpeed,
+      visibility: visibility,
+      condition:  condition,
+      humidity:   humidity,
+    );
+
+    final message = SafetyDecisionTree.getSafetyMessage(
+      windSpeed:  windSpeed,
+      visibility: visibility,
+      condition:  condition,
+    );
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(isSafe ? '✅ Safe to Fly' : '⚠️ Not Safe to Fly'),
+        content: Text(message),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: isSafe ? Colors.green : Colors.red,
+            ),
+            child: Text(isSafe ? 'Mark as SAFE' : 'Mark as UNSAFE'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    try {
+      await _flightEventService.updateSafetyChecks(
+        eventId: widget.eventId,
+        checks:  {'weather': isSafe},
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Weather marked as ${isSafe ? 'SAFE' : 'UNSAFE'}')),
+      );
+      _loadData();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
     }
   }
 
@@ -343,9 +412,14 @@ class _FlightEventDetailScreenState extends State<FlightEventDetailScreen> {
 
             if (event.status == FlightStatus.weatherCheck) ...[
               _WeatherCheckCard(
-                weatherData: _autoWeatherData,
-                isChecking: _isWeatherChecking,
-                onRefresh:  _autoCheckWeather,
+                autoWeatherData:      _autoWeatherData,
+                isChecking:           _isWeatherChecking,
+                onRefresh:            _autoCheckWeather,
+                windSpeedController:  _windSpeedController,
+                visibilityController: _visibilityController,
+                conditionController:  _conditionController,
+                humidityController:   _humidityController,
+                onSubmit:             _submitWeatherCheck,
               ),
               const SizedBox(height: 16),
             ],
@@ -504,14 +578,24 @@ class _StatusBadge extends StatelessWidget {
 // ── Weather Check Card ────────────────────────────────────────────────────────
 
 class _WeatherCheckCard extends StatelessWidget {
-  final WeatherData? weatherData;
+  final WeatherData? autoWeatherData;
   final bool isChecking;
   final VoidCallback onRefresh;
+  final TextEditingController windSpeedController;
+  final TextEditingController visibilityController;
+  final TextEditingController conditionController;
+  final TextEditingController humidityController;
+  final VoidCallback onSubmit;
 
   const _WeatherCheckCard({
-    required this.weatherData,
+    required this.autoWeatherData,
     required this.isChecking,
     required this.onRefresh,
+    required this.windSpeedController,
+    required this.visibilityController,
+    required this.conditionController,
+    required this.humidityController,
+    required this.onSubmit,
   });
 
   @override
@@ -522,6 +606,7 @@ class _WeatherCheckCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // ── Header ──────────────────────────────────────────────────
             Row(
               children: [
                 Icon(Icons.cloud, color: Colors.teal.shade700),
@@ -534,40 +619,178 @@ class _WeatherCheckCard extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              'Weather conditions are evaluated automatically using live data.',
+              'Weather is fetched automatically. You can also override it manually below.',
               style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
             ),
-            const SizedBox(height: 16),
+            const Divider(height: 24),
+
+            // ── Auto section ─────────────────────────────────────────────
+            Row(
+              children: [
+                Icon(Icons.auto_mode, color: Colors.teal.shade600, size: 16),
+                const SizedBox(width: 6),
+                Text(
+                  'Automatic (Live Data)',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.teal.shade700,
+                  ),
+                ),
+                const Spacer(),
+                TextButton.icon(
+                  onPressed: isChecking ? null : onRefresh,
+                  icon: const Icon(Icons.refresh, size: 16),
+                  label: const Text('Refresh'),
+                  style: TextButton.styleFrom(foregroundColor: Colors.teal),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
             if (isChecking) ...[
               const Center(child: CircularProgressIndicator()),
-              const SizedBox(height: 12),
-              const Text('Fetching current weather and evaluating safety...'),
-            ] else if (weatherData != null) ...[
-              _WeatherInfoRow(label: 'Location', value: weatherData!.location),
-              _WeatherInfoRow(label: 'Condition', value: weatherData!.condition),
-              _WeatherInfoRow(label: 'Wind Speed', value: '${weatherData!.windSpeed.toStringAsFixed(1)} km/h'),
-              _WeatherInfoRow(label: 'Visibility', value: '${weatherData!.visibility} m'),
-              _WeatherInfoRow(label: 'Humidity', value: '${weatherData!.humidity}%'),
-              const SizedBox(height: 12),
-              Text(
-                weatherData!.isSafeToFly ? 'Automatic evaluation: SAFE to fly' : 'Automatic evaluation: NOT SAFE to fly',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: weatherData!.isSafeToFly ? Colors.green : Colors.red,
+              const SizedBox(height: 8),
+              const Center(
+                child: Text(
+                  'Fetching live weather data…',
+                  style: TextStyle(fontSize: 13),
+                ),
+              ),
+            ] else if (autoWeatherData != null) ...[
+              _AutoWeatherRow(label: 'Location',   value: autoWeatherData!.location),
+              _AutoWeatherRow(label: 'Condition',  value: autoWeatherData!.condition),
+              _AutoWeatherRow(label: 'Wind Speed', value: '${autoWeatherData!.windSpeed.toStringAsFixed(1)} km/h'),
+              _AutoWeatherRow(label: 'Visibility', value: '${autoWeatherData!.visibility} m'),
+              _AutoWeatherRow(label: 'Humidity',   value: '${autoWeatherData!.humidity}%'),
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: autoWeatherData!.isSafeToFly
+                      ? Colors.green.shade50
+                      : Colors.red.shade50,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: autoWeatherData!.isSafeToFly
+                        ? Colors.green.shade300
+                        : Colors.red.shade300,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      autoWeatherData!.isSafeToFly
+                          ? Icons.check_circle
+                          : Icons.cancel,
+                      color: autoWeatherData!.isSafeToFly ? Colors.green : Colors.red,
+                      size: 18,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      autoWeatherData!.isSafeToFly
+                          ? 'Auto evaluation: SAFE to fly'
+                          : 'Auto evaluation: NOT SAFE to fly',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: autoWeatherData!.isSafeToFly ? Colors.green : Colors.red,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ] else ...[
-              const Text('Checking live weather conditions...'),
+              Text(
+                'No live data yet. Tap Refresh to fetch.',
+                style: TextStyle(color: Colors.grey.shade500, fontSize: 13),
+              ),
             ],
+
+            const Divider(height: 28),
+
+            // ── Manual override section ───────────────────────────────────
+            Row(
+              children: [
+                Icon(Icons.edit_note, color: Colors.indigo.shade600, size: 16),
+                const SizedBox(width: 6),
+                Text(
+                  'Manual Override',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.indigo.shade700,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Fields are pre-filled from auto data. Edit any value to override.',
+              style: TextStyle(color: Colors.grey.shade500, fontSize: 12),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: windSpeedController,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Wind Speed (km/h)',
+                      border: OutlineInputBorder(),
+                      hintText: 'e.g. 18',
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextField(
+                    controller: visibilityController,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Visibility (m)',
+                      border: OutlineInputBorder(),
+                      hintText: 'e.g. 8000',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: conditionController,
+                    decoration: const InputDecoration(
+                      labelText: 'Condition',
+                      border: OutlineInputBorder(),
+                      hintText: 'e.g. Clear',
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextField(
+                    controller: humidityController,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Humidity (%)',
+                      border: OutlineInputBorder(),
+                      hintText: 'e.g. 65',
+                    ),
+                  ),
+                ),
+              ],
+            ),
             const SizedBox(height: 16),
             SizedBox(
               width: double.infinity,
               child: ElevatedButton.icon(
-                onPressed: isChecking ? null : onRefresh,
-                icon: const Icon(Icons.refresh),
-                label: const Text('Refresh Weather Check'),
+                onPressed: onSubmit,
+                icon:  const Icon(Icons.check_circle_outline),
+                label: const Text('Evaluate Weather Safety'),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.teal,
+                  backgroundColor: Colors.indigo,
                   foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(vertical: 14),
                 ),
@@ -580,21 +803,18 @@ class _WeatherCheckCard extends StatelessWidget {
   }
 }
 
-class _WeatherInfoRow extends StatelessWidget {
+class _AutoWeatherRow extends StatelessWidget {
   final String label;
   final String value;
-  const _WeatherInfoRow({required this.label, required this.value});
+  const _AutoWeatherRow({required this.label, required this.value});
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(
         children: [
-          Text(
-            '$label: ',
-            style: const TextStyle(fontWeight: FontWeight.w500),
-          ),
+          Text('$label: ', style: const TextStyle(fontWeight: FontWeight.w500)),
           Expanded(child: Text(value)),
         ],
       ),
@@ -935,4 +1155,4 @@ class _ReschedulePendingCard extends StatelessWidget {
       ),
     );
   }
-}
+} 

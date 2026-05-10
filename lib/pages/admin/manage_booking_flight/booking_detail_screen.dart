@@ -461,27 +461,6 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
   Widget _buildActionButtons() {
     return Row(
       children: [
-        Expanded(
-          child: Container(
-            height: 56,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: ElevatedButton.icon(
-              onPressed: _approveBooking,
-              icon: const Icon(Icons.check, size: 20),
-              label: const Text('Approve', style: TextStyle(fontSize: 16)),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.green,
-                foregroundColor: Colors.white,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-              ),
-            ),
-          ),
-        ),
         const SizedBox(width: 16),
         Expanded(
           child: Container(
@@ -495,6 +474,27 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
               label: const Text('Reject', style: TextStyle(fontSize: 16)),
               style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.red,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+              ),
+            ),
+          ),
+        ),
+        Expanded(
+          child: Container(
+            height: 56,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: ElevatedButton.icon(
+              onPressed: _approveBooking,
+              icon: const Icon(Icons.check, size: 20),
+              label: const Text('Approve', style: TextStyle(fontSize: 16)),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.green,
                 foregroundColor: Colors.white,
                 elevation: 0,
                 shape: RoundedRectangleBorder(
