@@ -17,11 +17,11 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
   final _serialController = TextEditingController();
   bool _isLoading = true;
   String _selectedType = 'glider';
-  String _selectedStatus = 'available';
+  String _selectedStatus = 'good';
   DateTime? _lastMaintenanceDate;
 
   static const equipmentTypes = ['glider', 'harness', 'helmet', 'radio'];
-  static const equipmentStatuses = ['available', 'in_use', 'maintenance'];
+  static const equipmentStatuses = ['good', 'damaged', 'retired'];
 
   @override
   void initState() {

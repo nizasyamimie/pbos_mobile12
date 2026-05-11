@@ -44,7 +44,7 @@ class EquipmentModel {
       id: doc.id,
       name: data['name'] ?? '',
       type: data['type'] ?? '',
-      status: data['status'] ?? 'available',
+      status: data['status'] ?? 'good',
       serialNumber: data['serialNumber'] as String?,
       lastMaintenanceDate: lastMaintenanceTimestamp?.toDate(),
       createdAt: data['createdAt'] as Timestamp? ?? Timestamp.now(),
