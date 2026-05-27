@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../../services/report_service.dart';
 import '../../../model/report_model.dart';
+import '../logout.dart'; // for AppBarWithLogout
 
 class ReportsScreen extends StatefulWidget {
   const ReportsScreen({Key? key}) : super(key: key);
@@ -87,6 +88,13 @@ class _ReportsScreenState extends State<ReportsScreen> {
       pinned: true,
       elevation: 0,
       backgroundColor: _indigo,
+      actions: [
+    IconButton(
+      icon: const Icon(Icons.logout, color: Colors.white),
+      onPressed: () => AppBarWithLogout.handleLogout(context),
+    ),
+  ],
+
       automaticallyImplyLeading: false,
       flexibleSpace: FlexibleSpaceBar(
         background: Container(

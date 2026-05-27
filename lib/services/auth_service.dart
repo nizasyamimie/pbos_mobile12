@@ -21,27 +21,7 @@ class AuthService {
       
       if (result.user != null) {
         print('✅ AuthService: User created in Firebase Auth - UID: ${result.user!.uid}');
-        
-        // Send email verification
-        // if (!result.user!.emailVerified) {
-        //   await result.user!.sendEmailVerification();
-        //   print('📧 AuthService: Email verification sent');
-        // }
-        
-        // CREATE USER DOCUMENT IN FIRESTORE - CRITICAL!
-        await FirebaseFirestore.instance
-            .collection('users')
-            .doc(result.user!.uid)
-            .set({
-              'email': email,
-              'name': name,
-              'role': role,
-              'createdAt': FieldValue.serverTimestamp(),
-              'emailVerified': result.user!.emailVerified,
-            });
-        
-        print('✅ AuthService: User document created in Firestore');
-        print('📋 AuthService: User data saved - email: $email, name: $name, role: $role');
+        // Create user document in Firestore
       }
       
       return result.user;

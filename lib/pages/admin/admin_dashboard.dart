@@ -32,7 +32,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
     if (index == 0) {
       // Operations selected - show modal bottom sheet
       _showOperationsBottomSheet();
-    } else {
+    }else {
       setState(() {
         _selectedIndex = index;
       });
@@ -101,7 +101,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
             icon: Icon(Icons.bar_chart_outlined),
             selectedIcon: Icon(Icons.bar_chart),
             label: 'Reports',
-          ),
+          ),         
         ],
       ),
     );

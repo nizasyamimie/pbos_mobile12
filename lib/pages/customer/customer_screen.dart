@@ -162,7 +162,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
                       Icon(
                         Icons.flight_takeoff,
                         color: _selectedIndex == 0
-                            ? Colors.green[800]
+                            ? Colors.blue[800]
                             : Colors.grey[500],
                         size: 24,
                       ),
@@ -175,7 +175,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
                               ? FontWeight.w600
                               : FontWeight.normal,
                           color: _selectedIndex == 0
-                              ? Colors.green[800]
+                              ? Colors.blue[800]
                               : Colors.grey[500],
                         ),
                       ),

@@ -908,6 +908,15 @@ class _AssignmentCard extends StatelessWidget {
   final ValueChanged<String?> onAssignPilot;
   final ValueChanged<String?> onAssignEquipment;
 
+  // ── Design tokens ──────────────────────────────────────────
+  static const _accent   = Color(0xFF3D5AFE);
+  static const _textDark = Color(0xFF1A1A2E);
+  static const _textGrey = Color(0xFF9E9E9E);
+  static const _textMid  = Color(0xFF757575);
+  static const _border   = Color(0xFFE8EAF6);
+  static const _green    = Color(0xFF2E7D32);
+  static const _greenBg  = Color(0xFFE8F5E9);
+
   const _AssignmentCard({
     required this.event,
     required this.availablePilots,
@@ -918,102 +927,164 @@ class _AssignmentCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
+    final allAssigned = event.hasPilot && event.hasEquipment;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: allAssigned ? _green.withOpacity(0.3) : _border,
+          width: 1.5,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(18),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // ── Header ───────────────────────────────────────
             Row(
               children: [
-                Icon(Icons.assignment_ind, color: Colors.indigo.shade700),
-                const SizedBox(width: 8),
-                const Text(
-                  'Assign Pilot & Equipment',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEEF2FF),
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: const Icon(Icons.assignment_ind_rounded,
+                      color: _accent, size: 20),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Assign Pilot & Equipment',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: _textDark,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      const Text(
+                        'Weather cleared. Assign resources for this flight.',
+                        style: TextStyle(fontSize: 12, color: _textGrey),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
-            const SizedBox(height: 4),
-            Text(
-              'Weather cleared. Assign a pilot and equipment for this flight.',
-              style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
-            ),
+
+            const SizedBox(height: 18),
+            _sectionDivider(),
             const SizedBox(height: 16),
 
-            // Pilot dropdown
-            DropdownButtonFormField<String>(
+            // ── Pilot dropdown ────────────────────────────────
+            _sectionLabel('PILOT'),
+            const SizedBox(height: 8),
+            _buildDropdown<String>(
               value: event.assignedPilotId,
-              decoration: InputDecoration(
-                labelText: 'Select Pilot',
-                border: const OutlineInputBorder(),
-                prefixIcon: const Icon(Icons.flight_takeoff),
-                suffixIcon: event.hasPilot
-                    ? const Icon(Icons.check_circle, color: Colors.green)
-                    : null,
-              ),
+              hint: 'Select a pilot',
+              prefixIcon: Icons.flight_takeoff_rounded,
+              isAssigned: event.hasPilot,
               items: availablePilots
-                  .map((p) => DropdownMenuItem(value: p.id, child: Text(p.name)))
+                  .map((p) => DropdownMenuItem(
+                        value: p.id,
+                        child: Text(p.name,
+                            style: const TextStyle(
+                                fontSize: 14, color: _textDark)),
+                      ))
                   .toList(),
               onChanged: onAssignPilot,
             ),
-            const SizedBox(height: 12),
 
-            // Equipment group dropdown
-            DropdownButtonFormField<String>(
+            const SizedBox(height: 16),
+
+            // ── Equipment dropdown ────────────────────────────
+            _sectionLabel('EQUIPMENT GROUP'),
+            const SizedBox(height: 8),
+            _buildDropdown<String>(
               value: event.assignedEquipmentIds.isNotEmpty
                   ? event.assignedEquipmentIds.first
                   : null,
-              decoration: InputDecoration(
-                labelText: 'Add Equipment',
-                border: const OutlineInputBorder(),
-                prefixIcon: const Icon(Icons.build),
-                suffixIcon: event.assignedEquipmentIds.isNotEmpty
-                    ? const Icon(Icons.check_circle, color: Colors.green)
-                    : null,
-              ),
+              hint: 'Select equipment group',
+              prefixIcon: Icons.workspaces_rounded,
+              isAssigned: event.assignedEquipmentIds.isNotEmpty,
               items: availableEquipment
                   .map((e) => DropdownMenuItem(
                         value: e.id,
-                        child: Text(e.groupName),
+                        child: Text(e.groupName,
+                            style: const TextStyle(
+                                fontSize: 14, color: _textDark)),
                       ))
                   .toList(),
               onChanged: onAssignEquipment,
             ),
 
+            // ── Equipment count chip ──────────────────────────
             if (event.assignedEquipmentIds.isNotEmpty) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               Row(
                 children: [
-                  const Icon(Icons.check_circle, color: Colors.green, size: 16),
+                  const Icon(Icons.check_circle_outline_rounded,
+                      color: _green, size: 15),
                   const SizedBox(width: 6),
                   Text(
-                    '${event.assignedEquipmentIds.length} equipment assigned',
-                    style: const TextStyle(color: Colors.green),
+                    '${event.assignedEquipmentIds.length} equipment item'
+                    '${event.assignedEquipmentIds.length == 1 ? '' : 's'} assigned',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: _green,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                 ],
               ),
             ],
 
-            if (event.hasPilot && event.hasEquipment) ...[
+            // ── All assigned banner ───────────────────────────
+            if (allAssigned) ...[
               const SizedBox(height: 16),
               Container(
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color:        Colors.green.shade50,
-                  borderRadius: BorderRadius.circular(8),
-                  border:       Border.all(color: Colors.green.shade200),
+                  color: _greenBg,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                      color: _green.withOpacity(0.3)),
                 ),
-                child: const Row(
+                child: Row(
                   children: [
-                    Icon(Icons.check_circle, color: Colors.green),
-                    SizedBox(width: 8),
-                    Expanded(
+                    Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: _green.withOpacity(0.12),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Icon(Icons.check_circle_outline_rounded,
+                          color: _green, size: 18),
+                    ),
+                    const SizedBox(width: 12),
+                    const Expanded(
                       child: Text(
                         'All assignments complete. Ready for flight.',
                         style: TextStyle(
-                          color: Colors.green,
-                          fontWeight: FontWeight.w500,
+                          color: _green,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
                         ),
                       ),
                     ),
@@ -1026,7 +1097,69 @@ class _AssignmentCard extends StatelessWidget {
       ),
     );
   }
-}
+
+  // ── Helpers ───────────────────────────────────────────────
+  Widget _sectionLabel(String text) {
+    return Text(
+      text,
+      style: const TextStyle(
+        fontSize: 10,
+        fontWeight: FontWeight.w700,
+        letterSpacing: 1.5,
+        color: _textMid,
+      ),
+    );
+  }
+
+  Widget _sectionDivider() =>
+      Container(height: 1, color: _border);
+
+  Widget _buildDropdown<T>({
+    required T? value,
+    required String hint,
+    required IconData prefixIcon,
+    required bool isAssigned,
+    required List<DropdownMenuItem<T>> items,
+    required ValueChanged<T?> onChanged,
+  }) {
+    return Container(
+      decoration: BoxDecoration(
+        color: const Color(0xFFF5F6FA),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: isAssigned ? _green.withOpacity(0.4) : _border,
+          width: 1.5,
+        ),
+      ),
+      child: DropdownButtonFormField<T>(
+        value: value,
+        decoration: InputDecoration(
+          hintText: hint,
+          hintStyle:
+              const TextStyle(color: Color(0xFFBDBDBD), fontSize: 14),
+          prefixIcon: Icon(prefixIcon,
+              color: isAssigned ? _green : _textGrey, size: 18),
+          suffixIcon: isAssigned
+              ? const Icon(Icons.check_circle_rounded,
+                  color: _green, size: 18)
+              : null,
+          border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+        ),
+        dropdownColor: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        style: const TextStyle(fontSize: 14, color: _textDark),
+        icon: const Icon(Icons.keyboard_arrow_down_rounded,
+            color: _textGrey, size: 20),
+        items: items,
+        onChanged: onChanged,
+      ),
+    );
+  }
+} 
 
 // ── Ready for Flight Card ─────────────────────────────────────────────────────
 
@@ -1082,16 +1215,6 @@ class _ReadyForFlightCard extends StatelessWidget {
             const SizedBox(height: 16),
             SizedBox(
               width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: onConfirm,
-                icon:  const Icon(Icons.check_circle),
-                label: const Text('Confirm & Approve Flight'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.green.shade700,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                ),
-              ),
             ),
           ],
         ),
@@ -1102,57 +1225,211 @@ class _ReadyForFlightCard extends StatelessWidget {
 
 // ── Reschedule Pending Card ───────────────────────────────────────────────────
 
+// ── Reschedule Pending Card ───────────────────────────────────────────────────
+
 class _ReschedulePendingCard extends StatelessWidget {
   final FlightEventModel event;
+
+  // ── Design tokens ──────────────────────────────────────────
+  static const _orange   = Color(0xFFE65100);
+  static const _orangeBg = Color(0xFFFFF3E0);
+  static const _textDark = Color(0xFF1A1A2E);
+  static const _textGrey = Color(0xFF9E9E9E);
+  static const _textMid  = Color(0xFF757575);
+  static const _border   = Color(0xFFE8EAF6);
+
   const _ReschedulePendingCard({required this.event});
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      color: Colors.amber.shade50,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: Colors.amber.shade300),
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: _orange.withOpacity(0.3), width: 1.5),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
       ),
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(18),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Row(
+            // ── Header ───────────────────────────────────────
+            Row(
               children: [
-                Icon(Icons.hourglass_top, color: Colors.amber),
-                SizedBox(width: 8),
-                Text(
-                  'Awaiting Customer Response',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: _orangeBg,
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: const Icon(Icons.hourglass_top_rounded,
+                      color: _orange, size: 20),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Awaiting Customer Response',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: _textDark,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      const Text(
+                        'Reschedule request sent',
+                        style: TextStyle(fontSize: 12, color: _textGrey),
+                      ),
+                    ],
+                  ),
+                ),
+                // Status pill
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: _orangeBg,
+                    borderRadius: BorderRadius.circular(99),
+                    border: Border.all(color: _orange.withOpacity(0.3)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 5,
+                        height: 5,
+                        decoration: const BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: _orange,
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      const Text(
+                        'PENDING',
+                        style: TextStyle(
+                          fontSize: 9,
+                          fontWeight: FontWeight.w700,
+                          color: _orange,
+                          letterSpacing: 0.8,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
-            const SizedBox(height: 8),
-            Text(
-              'A reschedule request has been sent to the customer. Waiting for them to choose a new available slot.',
-              style: TextStyle(color: Colors.grey.shade700, fontSize: 13),
+
+            const SizedBox(height: 14),
+            Container(height: 1, color: _border),
+            const SizedBox(height: 14),
+
+            // ── Body text ─────────────────────────────────────
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: _orangeBg,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(Icons.info_outline_rounded,
+                      color: _orange, size: 15),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text(
+                      'A reschedule request has been sent to the customer. '
+                      'Waiting for them to choose a new available slot.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: _orange,
+                        height: 1.5,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
+
+            // ── Info rows ─────────────────────────────────────
             if (event.scheduledDate != null) ...[
-              const SizedBox(height: 12),
-              _InfoRow(
-                icon:  Icons.calendar_today,
-                label: 'Current Date',
+              const SizedBox(height: 14),
+              _buildInfoRow(
+                icon: Icons.calendar_today_rounded,
+                label: 'CURRENT DATE',
                 value: DateFormat('MMM dd, yyyy').format(event.scheduledDate),
               ),
             ],
-            if (event.rescheduleReason != null && event.rescheduleReason!.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              _InfoRow(
-                icon:  Icons.note,
-                label: 'Reason',
+            if (event.rescheduleReason != null &&
+                event.rescheduleReason!.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              _buildInfoRow(
+                icon: Icons.notes_rounded,
+                label: 'REASON',
                 value: event.rescheduleReason!,
               ),
             ],
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildInfoRow({
+    required IconData icon,
+    required String label,
+    required String value,
+  }) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 32,
+          height: 32,
+          decoration: BoxDecoration(
+            color: const Color(0xFFF5F5F5),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Icon(icon, size: 15, color: _textMid),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 9,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1.2,
+                  color: _textGrey,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                value,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  color: _textDark,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 } 

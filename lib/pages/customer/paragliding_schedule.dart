@@ -169,7 +169,7 @@ class _ParaglidingScheduleScreenState
         ),
         centerTitle: true,
         backgroundColor:
-        Colors.blue.shade700,
+        const Color(0xFF1A237E),
         foregroundColor: Colors.white,
       ),
       body: SingleChildScrollView(

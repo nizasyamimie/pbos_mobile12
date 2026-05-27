@@ -7,6 +7,7 @@ import '../../services/slot_service.dart';
 import '../../services/auth_service.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 
+
 class BookingScreen extends StatefulWidget {
   final Slot slot;
 
@@ -83,25 +84,21 @@ class _BookingScreenState extends State<BookingScreen> {
     });
 
     try {
-      // Get current user
       final user = _authService.currentUser;
       if (user == null) {
         throw Exception('User not logged in');
       }
 
-      // Verify slot still available
       final currentSlot = await _slotService.getSlotById(widget.slot.id);
       if (currentSlot == null || !currentSlot.isAvailable) {
         throw Exception('This slot is no longer available');
       }
 
-      // Upload payment proof if selected
       String? paymentProofUrl;
       if (_paymentProofImage != null) {
         paymentProofUrl = await _uploadPaymentProof();
       }
 
-      // Create booking and update slot atomically
       final bookingId = await _bookingService.createBookingWithSlotUpdate(
         slotId: widget.slot.id,
         userId: user.uid,
@@ -111,7 +108,6 @@ class _BookingScreenState extends State<BookingScreen> {
         paymentProofUrl: paymentProofUrl,
       );
 
-      // Show success message
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -121,7 +117,6 @@ class _BookingScreenState extends State<BookingScreen> {
           ),
         );
 
-        // Navigate back after delay
         Future.delayed(const Duration(seconds: 2), () {
           if (mounted) {
             Navigator.of(context).pop();
@@ -145,6 +140,68 @@ class _BookingScreenState extends State<BookingScreen> {
         });
       }
     }
+  }
+
+  // ✅ NEW: QR Bank Account Widget
+  Widget _buildBankAccountQR() {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 24),
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.amber.shade50,
+        border: Border.all(color: Colors.amber.shade300, width: 1.5),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        children: [
+          // QR Title
+          const Text(
+            'Scan to Pay',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              color: Colors.amber,
+            ),
+          ),
+          const SizedBox(height: 16),
+          
+          // QR Image
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.08),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Image.asset(
+              'assets/images/QRcode.jpg',
+              height: 160,
+              width: 160,
+              fit: BoxFit.contain,
+            ),
+          ),
+          
+          const SizedBox(height: 16),
+          
+          // Instruction
+          const Text(
+            'Scan QR code → Make payment → Upload proof below',
+            style: TextStyle(
+              fontSize: 14,
+              color: Colors.grey,
+              fontWeight: FontWeight.w500,
+            ),
+            textAlign: TextAlign.center,
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -346,13 +403,25 @@ class _BookingScreenState extends State<BookingScreen> {
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
-                              ),                         
+                              ),
+                              IconButton(
+                                onPressed: () {
+                                  setState(() {
+                                    _participantCount++;
+                                  });
+                                },
+                                icon: const Icon(Icons.add),
+                                iconSize: 20,
+                              ),
                             ],
                           ),
                         ],
                       ),
                     ),
                     const SizedBox(height: 24),
+
+                    // ✅ NEW: QR Bank Account Section (ADDED HERE)
+                    _buildBankAccountQR(),
 
                     // Payment Proof Section
                     Container(
@@ -366,7 +435,7 @@ class _BookingScreenState extends State<BookingScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text(
-                            'Payment Proof (Optional)',
+                            'Payment Proof (Required after payment)',
                             style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.bold,
@@ -374,7 +443,7 @@ class _BookingScreenState extends State<BookingScreen> {
                           ),
                           const SizedBox(height: 8),
                           const Text(
-                            'Upload a receipt or proof of payment to expedite approval',
+                            'Upload receipt/proof after making payment above',
                             style: TextStyle(
                               fontSize: 12,
                               color: Colors.grey,
@@ -385,7 +454,7 @@ class _BookingScreenState extends State<BookingScreen> {
                             ElevatedButton.icon(
                               onPressed: _pickPaymentProof,
                               icon: const Icon(Icons.image),
-                              label: const Text('Choose Image'),
+                              label: const Text('Upload Payment Proof'),
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: Colors.blue.shade700,
                                 foregroundColor: Colors.white,

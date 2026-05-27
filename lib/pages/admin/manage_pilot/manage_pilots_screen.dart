@@ -3,6 +3,7 @@ import '../../../services/pilot_service.dart';
 import '../../../model/pilot_model.dart';
 import 'pilot_detail_screen.dart';
 import 'add_pilot_screen.dart';
+import '../logout.dart'; // for AppBarWithLogout
 
 class ManagePilotsScreen extends StatefulWidget {
   const ManagePilotsScreen({Key? key}) : super(key: key);
@@ -114,6 +115,12 @@ class _ManagePilotsScreenState extends State<ManagePilotsScreen> {
       pinned: true,
       elevation: 0,
       backgroundColor: _indigo,
+      actions: [
+    IconButton(
+      icon: const Icon(Icons.logout, color: Colors.white),
+      onPressed: () => AppBarWithLogout.handleLogout(context),
+    ),
+  ],
       flexibleSpace: FlexibleSpaceBar(
         background: Container(
           decoration: const BoxDecoration(

@@ -120,7 +120,7 @@ class _ManageFlightEventsScreenState
       pinned: true,
       elevation: 0,
       backgroundColor: _indigo,
-      automaticallyImplyLeading: false,
+      automaticallyImplyLeading: true,
       flexibleSpace: FlexibleSpaceBar(
         background: Container(
           decoration: const BoxDecoration(
@@ -137,7 +137,7 @@ class _ManageFlightEventsScreenState
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'Flight Events',
+                    '    Flight Events',
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 26,

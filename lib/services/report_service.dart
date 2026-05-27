@@ -11,13 +11,12 @@ class ReportService {
     required int year,
   }) async {
     try {
-      // Get all approved flight events for the month
       final startDate = DateTime(year, month, 1);
       final endDate = DateTime(year, month + 1, 0, 23, 59, 59);
 
       final eventsSnapshot = await _firestore
           .collection('flight_events')
-          .where('status', isEqualTo: FlightStatus.approved.name)
+          .where('status', isEqualTo: 'completed')
           .where('scheduledDate',
               isGreaterThanOrEqualTo: Timestamp.fromDate(startDate))
           .where('scheduledDate',
@@ -26,36 +25,43 @@ class ReportService {
 
       // Group flights by pilot
       final Map<String, List<FlightEventModel>> pilotFlights = {};
-      
+
       for (var doc in eventsSnapshot.docs) {
         final event = FlightEventModel.fromFirestore(doc);
-        if (event.assignedPilotId != null && event.assignedPilotId!.isNotEmpty) {
-          pilotFlights.putIfAbsent(event.assignedPilotId!, () => []);
-          pilotFlights[event.assignedPilotId!]!.add(event);
-        }
+        final pilotId = event.assignedPilotId;
+
+        if (pilotId == null || pilotId.isEmpty) continue;
+
+        pilotFlights.putIfAbsent(pilotId, () => []);
+        pilotFlights[pilotId]!.add(event);
       }
 
       // Calculate salary for each pilot
       final List<PilotSalaryReport> reports = [];
-      const double salaryPerFlight = 100.0; // Adjust based on your business logic
+      const double salaryPerFlight = 100.0;
 
       for (var entry in pilotFlights.entries) {
-        final pilotId = entry.key;
-        final flights = entry.value;
+        final pilotDoc = await _firestore
+            .collection('pilots')
+            .doc(entry.key)
+            .get();
 
-        // Get pilot name
-        final pilotDoc = await _firestore.collection('pilots').doc(pilotId).get();
+        if (!pilotDoc.exists) continue;
+
         final pilotName = pilotDoc.data()?['name'] ?? 'Unknown Pilot';
 
         reports.add(PilotSalaryReport(
-          pilotId: pilotId,
+          pilotId: entry.key,
           pilotName: pilotName,
-          totalFlights: flights.length,
-          totalSalary: flights.length * salaryPerFlight,
+          totalFlights: entry.value.length,
+          totalSalary: entry.value.length * salaryPerFlight,
           month: month,
           year: year,
         ));
       }
+
+      // Sort by total salary descending
+      reports.sort((a, b) => b.totalSalary.compareTo(a.totalSalary));
 
       return reports;
     } catch (e) {
@@ -90,11 +96,10 @@ class ReportService {
       for (var doc in bookingsSnapshot.docs) {
         final data = doc.data();
         final status = data['status'] as String? ?? '';
-        
+
         if (status == 'approved') {
           approvedBookings++;
-          // Assume booking price - adjust based on your pricing logic
-          totalRevenue += 180.0; // Example price per booking
+          totalRevenue += 180.0;
         }
         if (status == 'rejected') {
           cancelledBookings++;
@@ -106,14 +111,14 @@ class ReportService {
         }
       }
 
-      // Get total flights for the month
+      // Get total completed flights for the month
       final eventsSnapshot = await _firestore
           .collection('flight_events')
           .where('scheduledDate',
               isGreaterThanOrEqualTo: Timestamp.fromDate(startDate))
           .where('scheduledDate',
               isLessThanOrEqualTo: Timestamp.fromDate(endDate))
-          .where('status', isEqualTo: FlightStatus.approved.name)
+          .where('status', isEqualTo: 'completed')
           .get();
 
       return MonthlyReport(

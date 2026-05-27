@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../services/customer_service.dart';
 import '../../../model/user_model.dart';
 import 'customer_detail_screen.dart';
+import '../logout.dart'; // for LogoutHelper
 
 class ManageCustomersScreen extends StatefulWidget {
   const ManageCustomersScreen({Key? key}) : super(key: key);
@@ -101,6 +102,12 @@ class _ManageCustomersScreenState extends State<ManageCustomersScreen> {
       pinned: true,
       elevation: 0,
       backgroundColor: _indigo,
+      actions: [
+      IconButton(
+        icon: const Icon(Icons.logout, color: Colors.white),
+        onPressed: () => AppBarWithLogout.handleLogout(context), // from your logout.dart
+      ),
+    ],
       flexibleSpace: FlexibleSpaceBar(
         background: Container(
           decoration: const BoxDecoration(

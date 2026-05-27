@@ -67,25 +67,75 @@ class _WeatherScreenState extends State<WeatherScreen> {
   }
   
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Weather'),
-        backgroundColor: Colors.blue.shade700,
-        foregroundColor: Colors.white,
-      ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : _error.isNotEmpty
-            ? _buildErrorState()
-            : _buildWeatherContent(),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _loadData,
-        child: const Icon(Icons.refresh),
-        backgroundColor: Colors.blue[900],
-      ),
-    );
-  }
+  @override
+Widget build(BuildContext context) {
+  return Scaffold(
+    backgroundColor: const Color(0xFFF5F6FA),
+    body: CustomScrollView(
+      slivers: [
+        SliverAppBar(
+          expandedHeight: 90,
+          pinned: true,
+          elevation: 0,
+          backgroundColor: const Color(0xFF1A237E),
+          iconTheme: const IconThemeData(color: Colors.white),
+          flexibleSpace: FlexibleSpaceBar(
+            background: Container(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [Color(0xFF1A237E), Color(0xFF3949AB)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+              ),
+              child: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: const [
+                      Text(
+                        'Weather',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 26,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.2,
+                        ),
+                      ),
+                      SizedBox(height: 2),
+                      Text(
+                        'Current conditions and forecast',
+                        style: TextStyle(color: Colors.white60, fontSize: 13),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            titlePadding: const EdgeInsets.only(left: 20, bottom: 14),
+          ),
+        ),
+        if (_isLoading)
+          const SliverFillRemaining(
+            child: Center(
+              child: CircularProgressIndicator(
+                  color: Color(0xFF3D5AFE), strokeWidth: 2.5),
+            ),
+          )
+        else if (_error.isNotEmpty)
+          SliverFillRemaining(child: _buildErrorState())
+        else
+          SliverToBoxAdapter(child: _buildWeatherContent()),
+      ],
+    ),
+    floatingActionButton: FloatingActionButton(
+      onPressed: _loadData,
+      backgroundColor: const Color(0xFF1A237E),
+      child: const Icon(Icons.refresh_rounded, color: Colors.white),
+    ),
+  );
+}
   
   Widget _buildWeatherContent() {
     if (_weatherData == null) {

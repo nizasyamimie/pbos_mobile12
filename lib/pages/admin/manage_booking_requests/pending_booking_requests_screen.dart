@@ -57,7 +57,7 @@ class _PendingBookingRequestsScreenState extends State<PendingBookingRequestsScr
             content: Text(
               action.actionType == BookingActionType.reschedule
                   ? 'Reschedule request approved.'
-                  : 'Cancellation request approved.',
+                  : 'Refund issued.',
             ),
             backgroundColor: Colors.green.shade700,
           ),
@@ -136,7 +136,7 @@ class _PendingBookingRequestsScreenState extends State<PendingBookingRequestsScr
             content: Text(
               action.actionType == BookingActionType.reschedule
                   ? 'Reschedule request rejected.'
-                  : 'Cancellation request rejected.',
+                  : 'Refund issued.',
             ),
             backgroundColor: Colors.red.shade700,
           ),
@@ -529,35 +529,113 @@ Widget _skeletonLine(double width) {
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Booking Change Requests'),
-        backgroundColor: Colors.blue.shade700,
-        foregroundColor: Colors.white,
-        bottom: TabBar(
-          controller: _tabController,
-          indicatorColor: Colors.white,
-          labelColor: Colors.white,
-          unselectedLabelColor: Colors.white60,
-          tabs: const [
-            Tab(text: 'Reschedules'),
-            Tab(text: 'Cancellations'),
-          ],
+@override
+Widget build(BuildContext context) {
+  return Scaffold(
+    backgroundColor: const Color(0xFFF5F6FA),
+    body: NestedScrollView(
+      headerSliverBuilder: (context, innerBoxIsScrolled) => [
+        SliverAppBar(
+          expandedHeight: 90,
+          pinned: true,
+          elevation: 0,
+          backgroundColor: const Color(0xFF1A237E),
+          iconTheme: const IconThemeData(color: Colors.white),
+          flexibleSpace: FlexibleSpaceBar(
+            background: Container(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [Color(0xFF1A237E), Color(0xFF3949AB)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+              ),
+              child: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: const [
+                      Text(
+                        ' Booking Change Requests',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 26,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.2,
+                        ),
+                      ),
+                      SizedBox(height: 2),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            titlePadding: const EdgeInsets.only(left: 20, bottom: 48),
+          ),
+          bottom: TabBar(
+            controller: _tabController,
+            indicatorColor: Colors.white,
+            indicatorWeight: 2.5,
+            labelColor: Colors.white,
+            unselectedLabelColor: Colors.white60,
+            dividerColor: Colors.transparent,
+            labelStyle: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.5,
+            ),
+            unselectedLabelStyle: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+            ),
+            tabs: const [
+              Tab(text: 'Reschedules'),
+              Tab(text: 'Cancellations'),
+            ],
+          ),
         ),
-      ),
+      ],
       body: StreamBuilder<List<BookingAction>>(
         stream: _bookingActionService.streamPendingActions(),
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
+            return const Center(
+              child: CircularProgressIndicator(
+                color: Color(0xFF3D5AFE), strokeWidth: 2.5),
+            );
           }
           if (snapshot.hasError) {
-            return Center(child: Text('Error loading requests: ${snapshot.error}'));
+            return Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    width: 72, height: 72,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFEBEE),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: const Icon(Icons.error_outline_rounded,
+                        color: Color(0xFFD32F2F), size: 34),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text('Something went wrong',
+                      style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF1A1A2E))),
+                  const SizedBox(height: 6),
+                  Text('${snapshot.error}',
+                      style: const TextStyle(
+                          fontSize: 12, color: Color(0xFF9E9E9E)),
+                      textAlign: TextAlign.center),
+                ],
+              ),
+            );
           }
 
           final requests = snapshot.data ?? [];
-
           final reschedules = requests
               .where((a) => a.actionType == BookingActionType.reschedule)
               .toList();
@@ -569,23 +647,54 @@ Widget _skeletonLine(double width) {
             controller: _tabController,
             children: [
               reschedules.isEmpty
-                  ? const Center(child: Text('No pending reschedule requests.'))
+                  ? _buildEmpty('No pending reschedule requests')
                   : ListView.builder(
-                      padding: const EdgeInsets.only(bottom: 16),
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
                       itemCount: reschedules.length,
-                      itemBuilder: (context, index) => _buildActionCard(reschedules[index]),
+                      itemBuilder: (context, index) =>
+                          _buildActionCard(reschedules[index]),
                     ),
               cancellations.isEmpty
-                  ? const Center(child: Text('No pending cancellation requests.'))
+                  ? _buildEmpty('No pending cancellation requests')
                   : ListView.builder(
-                      padding: const EdgeInsets.only(bottom: 16),
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
                       itemCount: cancellations.length,
-                      itemBuilder: (context, index) => _buildActionCard(cancellations[index]),
+                      itemBuilder: (context, index) =>
+                          _buildActionCard(cancellations[index]),
                     ),
             ],
           );
         },
       ),
-    );
-  }
+    ),
+  );
+}
+
+Widget _buildEmpty(String message) {
+  return Center(
+    child: Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Container(
+          width: 72, height: 72,
+          decoration: BoxDecoration(
+            color: const Color(0xFFEEF2FF),
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: const Icon(Icons.inbox_rounded,
+              color: Color(0xFF3D5AFE), size: 34),
+        ),
+        const SizedBox(height: 16),
+        Text(message,
+            style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFF1A1A2E))),
+        const SizedBox(height: 6),
+        const Text('Check back later',
+            style: TextStyle(fontSize: 13, color: Color(0xFF9E9E9E))),
+      ],
+    ),
+  );
+ }
 }

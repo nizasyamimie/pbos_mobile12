@@ -6,6 +6,7 @@ import '../../../services/equipment_service.dart';
 import 'add_equipment_screen.dart';
 import 'create_group_screen.dart';
 import 'equipment_detail_screen.dart';
+import '../logout.dart'; // for AppBarWithLogout
 
 // ──────────────────────────────────────────────────────────────
 // Shared design tokens
@@ -92,6 +93,12 @@ class _EquipmentScreenState extends State<EquipmentScreen>
       pinned: true,
       elevation: 0,
       backgroundColor: _T.indigo,
+      actions: [
+    IconButton(
+      icon: const Icon(Icons.logout, color: Colors.white),
+      onPressed: () => AppBarWithLogout.handleLogout(context),
+    ),
+  ],
       flexibleSpace: FlexibleSpaceBar(
         background: Container(
           decoration: const BoxDecoration(
@@ -286,12 +293,11 @@ class _EquipmentCard extends StatelessWidget {
 
   Color get _statusColor {
     switch (equipment.status.toLowerCase()) {
-      case 'available':
+      case 'good':
         return const Color(0xFF2E7D32);
-      case 'in use':
-      case 'in-use':
+      case 'damaged':
         return const Color(0xFF1565C0);
-      case 'maintenance':
+      case 'retired':
         return const Color(0xFFE65100);
       default:
         return const Color(0xFF757575);
@@ -300,12 +306,11 @@ class _EquipmentCard extends StatelessWidget {
 
   Color get _statusBg {
     switch (equipment.status.toLowerCase()) {
-      case 'available':
+      case 'good':
         return const Color(0xFFE8F5E9);
-      case 'in use':
-      case 'in-use':
+      case 'damaged':
         return const Color(0xFFE3F2FD);
-      case 'maintenance':
+      case 'retired':
         return const Color(0xFFFFF3E0);
       default:
         return const Color(0xFFF5F5F5);
