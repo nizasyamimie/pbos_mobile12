@@ -257,8 +257,10 @@ class BookingActionService {
   // ─────────────────────────────────────────────
 
   /// Calculate refund based on hours before flight
+  /// If [isRescheduleRejection] is true, customer gets 100% refund
   Future<RefundCalculated> calculateRefund({
     required String flightEventId,
+    bool isRescheduleRejection = false,
   }) async {
     try {
       final flightDoc = await _firestore
@@ -285,7 +287,11 @@ class BookingActionService {
       bool isRefundable = true;
       String? denyReason;
 
-      if (hoursBeforeFlight >= 48) {
+      // If customer rejected a reschedule, give full refund
+      if (isRescheduleRejection) {
+        refundPercentage = 100;
+        refundReason = 'Full refund: Reschedule rejection';
+      } else if (hoursBeforeFlight >= 48) {
         refundPercentage = 85;
         refundReason = '≥48 hours: 85%';
       } else if (hoursBeforeFlight >= 24) {
@@ -344,9 +350,13 @@ class BookingActionService {
         throw Exception('This flight does not belong to you');
       }
 
-      // Calculate refund
+      // Detect if this is a reschedule rejection
+      final isRescheduleRejection = cancellationReason.contains('rejected reschedule');
+
+      // Calculate refund (full 100% if reschedule rejection, otherwise time-based)
       final refundCalculated = await calculateRefund(
         flightEventId: flightEventId,
+        isRescheduleRejection: isRescheduleRejection,
       );
 
       // Check: if not refundable, block cancellation

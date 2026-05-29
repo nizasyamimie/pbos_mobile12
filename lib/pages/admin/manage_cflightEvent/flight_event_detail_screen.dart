@@ -202,8 +202,6 @@ class _FlightEventDetailScreenState extends State<FlightEventDetailScreen> {
     }
   }
 
-  // ── Equipment assignment ────────────────────────────────────────────────
-
   Future<void> _assignEquipment(String? equipmentId) async {
     if (equipmentId == null || _event == null) return;
     final updated = [..._event!.assignedEquipmentIds];
