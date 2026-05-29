@@ -1,12 +1,21 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
+
 import '../../model/booking_action_model.dart';
+import '../../model/booking_model.dart';
 import '../../model/flight_event_model.dart';
-import '../../services/flight_event_service.dart';
-import 'paragliding_schedule.dart';
 import '../../services/booking_action_service.dart';
+import '../../services/booking_service.dart';
+import '../../services/flight_event_service.dart';
+import '../../shared/widgets/notification_icon.dart';
+import 'paragliding_schedule.dart';
 
 class FlightsScreen extends StatefulWidget {
   const FlightsScreen({super.key});
@@ -19,7 +28,20 @@ class FlightsScreenState extends State<FlightsScreen>
     with SingleTickerProviderStateMixin {
   final FlightEventService _flightEventService = FlightEventService();
   final BookingActionService _bookingActionService = BookingActionService();
+  final BookingService _bookingService = BookingService();
+  final FirebaseStorage _storage = FirebaseStorage.instance;
+
   late final TabController _tabController;
+
+  // ── State ──────────────────────────────────────────────────
+  List<FlightEventModel> _flights = [];
+  List<Booking> _pendingBookings = [];
+
+  // slotId → { 'date', 'startTime', 'endTime' }
+  Map<String, Map<String, dynamic>> _slotCache = {};
+
+  StreamSubscription<List<FlightEventModel>>? _flightSub;
+  StreamSubscription<List<Booking>>? _pendingSub;
 
   // ── Design tokens ──────────────────────────────────────────
   static const _indigo    = Color(0xFF1A237E);
@@ -37,18 +59,104 @@ class FlightsScreenState extends State<FlightsScreen>
   static const _red       = Color(0xFFD32F2F);
   static const _redBg     = Color(0xFFFFEBEE);
 
+  // ── Timestamp-safe formatter ───────────────────────────────
+  String _formatSlotDate(dynamic value) {
+    if (value == null) return '';
+    if (value is Timestamp) {
+      return DateFormat('dd MMM yyyy').format(value.toDate());
+    }
+    return value.toString();
+  }
+
+  String _formatSlotTime(dynamic value) {
+    if (value == null) return '';
+    if (value is Timestamp) {
+      return DateFormat('hh:mm a').format(value.toDate());
+    }
+    return value.toString();
+  }
+
+  // ── Init / dispose ─────────────────────────────────────────
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this)
+
+    _tabController = TabController(length: 3, vsync: this)
       ..addListener(() => setState(() {}));
+
+    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+
+    // Stream 1: approved/completed flight events
+    _flightSub = _flightEventService.getCustomerFlights().listen((flights) {
+      if (mounted) setState(() => _flights = flights);
+    });
+
+    // Stream 2: pending_approval + rejected bookings
+    // After each emit, fetch any slot not yet in cache
+    _pendingSub =
+        _bookingService.getCustomerPendingBookingsStream(uid).listen((bookings) async {
+      if (!mounted) return;
+      setState(() => _pendingBookings = bookings);
+
+      // Collect slotIds we haven't fetched yet
+      final uncached = bookings
+          .map((b) => b.slotId)
+          .where((id) => id.isNotEmpty && !_slotCache.containsKey(id))
+          .toSet();
+
+      if (uncached.isEmpty) return;
+
+      // Fetch all in parallel
+      final snaps = await Future.wait(
+        uncached.map(
+          (id) => FirebaseFirestore.instance.collection('slots').doc(id).get(),
+        ),
+      );
+
+      final newEntries = <String, Map<String, dynamic>>{};
+      for (final snap in snaps) {
+        if (snap.exists) newEntries[snap.id] = snap.data()!;
+      }
+
+      if (mounted) setState(() => _slotCache.addAll(newEntries));
+    });
   }
 
   @override
   void dispose() {
+    _flightSub?.cancel();
+    _pendingSub?.cancel();
     _tabController.dispose();
     super.dispose();
   }
+
+  // ── Slot helper ────────────────────────────────────────────
+  Map<String, dynamic>? _getSlot(String slotId) {
+    if (slotId.isEmpty) return null;
+    return _slotCache[slotId];
+  }
+
+  // ── Derived lists ──────────────────────────────────────────
+  List<FlightEventModel> get _rescheduleFlights => _flights
+      .where((f) => f.status == FlightStatus.reschedulePendingCustomer)
+      .toList();
+
+  List<FlightEventModel> get _upcomingFlights => _flights
+      .where((f) =>
+          f.status == FlightStatus.approved ||
+          f.status == FlightStatus.readyForFlight)
+      .toList();
+
+  List<FlightEventModel> get _completedFlights =>
+      _flights
+          .where((f) =>
+              f.status == FlightStatus.completed ||
+              (f.status == FlightStatus.cancelled &&
+                  f.refundStatus == 'approved'))
+          .toList();
+
+  int get _totalPendingCount =>
+      _pendingBookings.length + _rescheduleFlights.length;
 
   // ── Build ──────────────────────────────────────────────────
   @override
@@ -56,59 +164,35 @@ class FlightsScreenState extends State<FlightsScreen>
     return Scaffold(
       backgroundColor: _bg,
       floatingActionButton: _buildFAB(),
-      body: StreamBuilder<List<FlightEventModel>>(
-        stream: _flightEventService.getCustomerFlights(),
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return _buildErrorState('${snapshot.error}');
-          }
-
-          final all = snapshot.data ?? [];
-          final reschedule = all
-              .where((f) =>
-                  f.status == FlightStatus.reschedulePendingCustomer)
-              .toList();
-          final upcoming = all
-              .where((f) =>
-                  f.status == FlightStatus.approved ||
-                  f.status == FlightStatus.readyForFlight)
-              .toList();
-          final completed = all
-              .where((f) => f.status == FlightStatus.completed)
-              .toList();
-
-          return NestedScrollView(
-            headerSliverBuilder: (_, __) => [
-              _buildAppBar(upcoming, completed, reschedule)
-            ],
-            body: TabBarView(
-              controller: _tabController,
-              children: [
-                _buildUpcomingTab(
-                    rescheduleFlights: reschedule,
-                    upcomingFlights: upcoming),
-                _buildCompletedTab(completed),
-              ],
-            ),
-          );
-        },
+      body: NestedScrollView(
+        headerSliverBuilder: (_, __) => [_buildAppBar()],
+        body: TabBarView(
+          controller: _tabController,
+          children: [
+            _buildPendingTab(),
+            _buildUpcomingTab(),
+            _buildCompletedTab(),
+          ],
+        ),
       ),
     );
   }
 
-  // ── App bar ───────────────────────────────────────────────
-  Widget _buildAppBar(
-    List<FlightEventModel> upcoming,
-    List<FlightEventModel> completed,
-    List<FlightEventModel> reschedule,
-  ) {
-    final total = upcoming.length + reschedule.length;
+  // ── App bar ────────────────────────────────────────────────
+  Widget _buildAppBar() {
+    final upcomingCount = _upcomingFlights.length + _rescheduleFlights.length;
+    final completedCount = _completedFlights.length;
+
     return SliverAppBar(
       expandedHeight: 100,
       pinned: true,
       elevation: 0,
       backgroundColor: _indigo,
       automaticallyImplyLeading: false,
+      actions: const [
+        NotificationBadgeIcon(iconColor: Colors.white),
+        SizedBox(width: 8),
+      ],
       flexibleSpace: FlexibleSpaceBar(
         background: Container(
           decoration: const BoxDecoration(
@@ -125,7 +209,7 @@ class FlightsScreenState extends State<FlightsScreen>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'Your Flights',
+                    '     Your Flights',
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 26,
@@ -135,10 +219,9 @@ class FlightsScreenState extends State<FlightsScreen>
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '$total upcoming · ${completed.length} completed',
+                    '$upcomingCount upcoming · ${completedCount} completed',
                     style: TextStyle(
-                        color: Colors.white.withOpacity(0.65),
-                        fontSize: 13),
+                        color: Colors.white.withOpacity(0.65), fontSize: 13),
                   ),
                 ],
               ),
@@ -157,8 +240,34 @@ class FlightsScreenState extends State<FlightsScreen>
         unselectedLabelStyle:
             const TextStyle(fontSize: 13, fontWeight: FontWeight.w400),
         tabs: [
-          Tab(text: 'Upcoming ($total)'),
-          Tab(text: 'Completed (${completed.length})'),
+          Tab(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('Pending'),
+                if (_totalPendingCount > 0) ...[
+                  const SizedBox(width: 6),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: Colors.red.shade600,
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                    child: Text(
+                      '$_totalPendingCount',
+                      style: const TextStyle(
+                          fontSize: 10,
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          Tab(text: 'Upcoming ($upcomingCount)'),
+          Tab(text: 'Completed ($completedCount)'),
         ],
       ),
     );
@@ -194,12 +303,386 @@ class FlightsScreenState extends State<FlightsScreen>
     );
   }
 
-  // ── Upcoming tab ──────────────────────────────────────────
-  Widget _buildUpcomingTab({
-    required List<FlightEventModel> rescheduleFlights,
-    required List<FlightEventModel> upcomingFlights,
-  }) {
-    if (rescheduleFlights.isEmpty && upcomingFlights.isEmpty) {
+  // ── PENDING TAB ────────────────────────────────────────────
+  Widget _buildPendingTab() {
+    final hasPending =
+        _pendingBookings.isNotEmpty || _rescheduleFlights.isNotEmpty;
+
+    if (!hasPending) {
+      return _buildEmpty(
+        icon: Icons.hourglass_empty_rounded,
+        title: 'No pending actions',
+        subtitle: 'Your pending bookings will appear here',
+      );
+    }
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
+      children: [
+        if (_rescheduleFlights.isNotEmpty) ...[
+          _sectionLabel('RESCHEDULE PENDING'),
+          const SizedBox(height: 10),
+          ..._rescheduleFlights.map((f) => Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: _buildRescheduleCard(f),
+              )),
+          const SizedBox(height: 16),
+        ],
+        if (_pendingBookings.isNotEmpty) ...[
+          _sectionLabel('BOOKING REQUESTS'),
+          const SizedBox(height: 10),
+          ..._pendingBookings.map((b) => Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: b.status == 'rejected'
+                    ? _buildRejectedBookingCard(b)
+                    : _buildPendingApprovalCard(b),
+              )),
+        ],
+      ],
+    );
+  }
+
+  // ── Pending approval card ──────────────────────────────────
+  Widget _buildPendingApprovalCard(Booking booking) {
+    final slot = _getSlot(booking.slotId);
+
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: _accent.withOpacity(0.3), width: 1.5),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Header
+            Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEEF2FF),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(Icons.pending_actions_rounded,
+                      color: _accent, size: 18),
+                ),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Booking Submitted',
+                        style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: _textDark),
+                      ),
+                      Text(
+                        'Waiting for admin approval',
+                        style: TextStyle(fontSize: 11, color: _textGrey),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEEF2FF),
+                    borderRadius: BorderRadius.circular(99),
+                    border: Border.all(color: _accent.withOpacity(0.3)),
+                  ),
+                  child: const Text(
+                    'PENDING',
+                    style: TextStyle(
+                      fontSize: 9,
+                      fontWeight: FontWeight.w700,
+                      color: _accent,
+                      letterSpacing: 0.8,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 12),
+            Container(height: 1, color: _border),
+            const SizedBox(height: 12),
+
+            // Customer name
+            _infoRow(Icons.person_rounded, booking.name),
+
+            // ── Slot details ───────────────────────────────
+            if (slot != null) ...[
+              const SizedBox(height: 6),
+              _infoRow(Icons.event_rounded, _formatSlotDate(slot['date'])),
+              const SizedBox(height: 6),
+              _infoRow(
+                Icons.access_time_rounded,
+                '${_formatSlotTime(slot['startTime'])} – ${_formatSlotTime(slot['endTime'])}',
+              ),
+            ] else ...[
+              const SizedBox(height: 6),
+              Row(
+                children: const [
+                  Icon(Icons.event_rounded, size: 13, color: _textGrey),
+                  SizedBox(width: 7),
+                  SizedBox(
+                    width: 12,
+                    height: 12,
+                    child: CircularProgressIndicator(
+                        strokeWidth: 1.5, color: _textGrey),
+                  ),
+                  SizedBox(width: 7),
+                  Text('Loading slot info…',
+                      style: TextStyle(fontSize: 13, color: _textGrey)),
+                ],
+              ),
+            ],
+
+            if (booking.paymentProofUrl != null) ...[
+              const SizedBox(height: 6),
+              _infoRow(Icons.check_circle_rounded, 'Payment proof uploaded',
+                  iconColor: _green),
+            ],
+
+            const SizedBox(height: 12),
+            // Status indicator
+            Container(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFEEF2FF),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: const BoxDecoration(
+                      color: _accent,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text(
+                      'Admin is reviewing your booking — you\'ll be notified',
+                      style: TextStyle(fontSize: 12, color: _accent),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ── Rejected booking card ──────────────────────────────────
+  Widget _buildRejectedBookingCard(Booking booking) {
+    final slot = _getSlot(booking.slotId);
+
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: _red.withOpacity(0.35), width: 1.5),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Header
+            Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: _redBg,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child:
+                      const Icon(Icons.error_rounded, color: _red, size: 18),
+                ),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Booking Requires Attention',
+                        style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: _red),
+                      ),
+                      Text(
+                        'Please re-upload payment or cancel',
+                        style: TextStyle(fontSize: 11, color: _textGrey),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: _redBg,
+                    borderRadius: BorderRadius.circular(99),
+                    border: Border.all(color: _red.withOpacity(0.3)),
+                  ),
+                  child: const Text(
+                    'ACTION NEEDED',
+                    style: TextStyle(
+                      fontSize: 9,
+                      fontWeight: FontWeight.w700,
+                      color: _red,
+                      letterSpacing: 0.6,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 12),
+            Container(height: 1, color: _border),
+            const SizedBox(height: 12),
+
+            // Customer name
+            _infoRow(Icons.person_rounded, booking.name),
+
+            // ── Slot details ───────────────────────────────
+            if (slot != null) ...[
+              const SizedBox(height: 6),
+              _infoRow(Icons.event_rounded, _formatSlotDate(slot['date'])),
+              const SizedBox(height: 6),
+              _infoRow(
+                Icons.access_time_rounded,
+                '${_formatSlotTime(slot['startTime'])} – ${_formatSlotTime(slot['endTime'])}',
+              ),
+            ] else ...[
+              const SizedBox(height: 6),
+              Row(
+                children: const [
+                  Icon(Icons.event_rounded, size: 13, color: _textGrey),
+                  SizedBox(width: 7),
+                  SizedBox(
+                    width: 12,
+                    height: 12,
+                    child: CircularProgressIndicator(
+                        strokeWidth: 1.5, color: _textGrey),
+                  ),
+                  SizedBox(width: 7),
+                  Text('Loading slot info…',
+                      style: TextStyle(fontSize: 13, color: _textGrey)),
+                ],
+              ),
+            ],
+
+            // Rejection reason
+            if (booking.rejectionReason != null &&
+                booking.rejectionReason!.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: _redBg,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Reason from admin:',
+                      style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: _red),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      booking.rejectionReason!,
+                      style: const TextStyle(fontSize: 13, color: _red),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+
+            const SizedBox(height: 14),
+
+            // Action buttons
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => _handleCancelRejectedBooking(booking),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: _red,
+                      side: const BorderSide(color: _red),
+                      padding: const EdgeInsets.symmetric(vertical: 11),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10)),
+                    ),
+                    child: const Text('Cancel Booking',
+                        style: TextStyle(
+                            fontWeight: FontWeight.w600, fontSize: 13)),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: () => _handleReuploadPayment(booking),
+                    icon: const Icon(Icons.upload_rounded, size: 16),
+                    label: const Text('Re-upload Payment',
+                        style: TextStyle(
+                            fontWeight: FontWeight.w600, fontSize: 12)),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _accent,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(vertical: 11),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10)),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ── Upcoming tab ───────────────────────────────────────────
+  Widget _buildUpcomingTab() {
+    if (_rescheduleFlights.isEmpty && _upcomingFlights.isEmpty) {
       return _buildEmpty(
         icon: Icons.flight_takeoff_rounded,
         title: 'No upcoming flights',
@@ -210,19 +693,19 @@ class FlightsScreenState extends State<FlightsScreen>
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
       children: [
-        if (rescheduleFlights.isNotEmpty) ...[
+        if (_rescheduleFlights.isNotEmpty) ...[
           _sectionLabel('RESCHEDULE PENDING'),
           const SizedBox(height: 10),
-          ...rescheduleFlights.map((f) => Padding(
+          ..._rescheduleFlights.map((f) => Padding(
                 padding: const EdgeInsets.only(bottom: 12),
                 child: _buildRescheduleCard(f),
               )),
           const SizedBox(height: 8),
         ],
-        if (upcomingFlights.isNotEmpty) ...[
+        if (_upcomingFlights.isNotEmpty) ...[
           _sectionLabel('UPCOMING'),
           const SizedBox(height: 10),
-          ...upcomingFlights.map((f) => Padding(
+          ..._upcomingFlights.map((f) => Padding(
                 padding: const EdgeInsets.only(bottom: 12),
                 child: _buildUpcomingFlightCard(f),
               )),
@@ -231,7 +714,7 @@ class FlightsScreenState extends State<FlightsScreen>
     );
   }
 
-  // ── Reschedule card ───────────────────────────────────────
+  // ── Reschedule card ────────────────────────────────────────
   Widget _buildRescheduleCard(FlightEventModel flight) {
     final fmt = DateFormat('EEE, dd MMM yyyy');
 
@@ -253,7 +736,6 @@ class FlightsScreenState extends State<FlightsScreen>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Header
             Row(
               children: [
                 Container(
@@ -287,8 +769,8 @@ class FlightsScreenState extends State<FlightsScreen>
                   ),
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 9, vertical: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                   decoration: BoxDecoration(
                     color: _orangeBg,
                     borderRadius: BorderRadius.circular(99),
@@ -306,14 +788,11 @@ class FlightsScreenState extends State<FlightsScreen>
                 ),
               ],
             ),
-
             const SizedBox(height: 12),
             Container(height: 1, color: _border),
             const SizedBox(height: 12),
-
-            // Info rows
-            _infoRow(Icons.calendar_today_rounded,
-                fmt.format(flight.scheduledDate)),
+            _infoRow(
+                Icons.calendar_today_rounded, fmt.format(flight.scheduledDate)),
             const SizedBox(height: 6),
             _infoRow(Icons.access_time_rounded, flight.timeRange),
             if (flight.rescheduleReason != null &&
@@ -321,7 +800,6 @@ class FlightsScreenState extends State<FlightsScreen>
               const SizedBox(height: 6),
               _infoRow(Icons.notes_rounded, flight.rescheduleReason!),
             ],
-
             const SizedBox(height: 14),
             Row(
               children: [
@@ -365,7 +843,7 @@ class FlightsScreenState extends State<FlightsScreen>
     );
   }
 
-  // ── Upcoming flight card ──────────────────────────────────
+  // ── Upcoming flight card ───────────────────────────────────
   Widget _buildUpcomingFlightCard(FlightEventModel flight) {
     final fmt = DateFormat('EEE, dd MMM yyyy');
     final isReady = flight.status == FlightStatus.readyForFlight;
@@ -387,7 +865,6 @@ class FlightsScreenState extends State<FlightsScreen>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Date row + status badge
             Row(
               children: [
                 Container(
@@ -448,16 +925,14 @@ class FlightsScreenState extends State<FlightsScreen>
                     ],
                   ),
                 ),
-                // Status badge
                 Container(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 10, vertical: 5),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                   decoration: BoxDecoration(
                     color: isReady ? _greenBg : const Color(0xFFEEF2FF),
                     borderRadius: BorderRadius.circular(99),
                     border: Border.all(
-                        color: (isReady ? _green : _accent)
-                            .withOpacity(0.3)),
+                        color: (isReady ? _green : _accent).withOpacity(0.3)),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -485,22 +960,19 @@ class FlightsScreenState extends State<FlightsScreen>
                 ),
               ],
             ),
-
             const SizedBox(height: 12),
             Container(height: 1, color: _border),
             const SizedBox(height: 12),
-
-            // Pilot row
             if (flight.assignedPilotId != null)
               FutureBuilder<String>(
-                future: _flightEventService
-                    .getPilotName(flight.assignedPilotId!),
+                future:
+                    _flightEventService.getPilotName(flight.assignedPilotId!),
                 builder: (context, snapshot) {
                   final name = snapshot.data ?? '...';
-                  return _infoRow(Icons.flight_takeoff_rounded, 'Pilot: $name');
+                  return _infoRow(
+                      Icons.flight_takeoff_rounded, 'Pilot: $name');
                 },
               ),
-
             const SizedBox(height: 14),
             Row(
               children: [
@@ -543,8 +1015,9 @@ class FlightsScreenState extends State<FlightsScreen>
     );
   }
 
-  // ── Completed tab ─────────────────────────────────────────
-  Widget _buildCompletedTab(List<FlightEventModel> flights) {
+  // ── Completed tab ──────────────────────────────────────────
+  Widget _buildCompletedTab() {
+    final flights = _completedFlights;
     if (flights.isEmpty) {
       return _buildEmpty(
         icon: Icons.check_circle_outline_rounded,
@@ -560,6 +1033,8 @@ class FlightsScreenState extends State<FlightsScreen>
       itemBuilder: (_, i) {
         final flight = flights[i];
         final fmt = DateFormat('EEE, dd MMM yyyy');
+        final isRefundApproved = flight.status == FlightStatus.cancelled &&
+            flight.refundStatus == 'approved';
 
         return Container(
           decoration: BoxDecoration(
@@ -616,7 +1091,9 @@ class FlightsScreenState extends State<FlightsScreen>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        fmt.format(flight.scheduledDate),
+                        isRefundApproved
+                            ? 'Refund Approved'
+                            : fmt.format(flight.scheduledDate),
                         style: const TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
@@ -624,35 +1101,56 @@ class FlightsScreenState extends State<FlightsScreen>
                       ),
                       const SizedBox(height: 3),
                       Row(children: [
-                        const Icon(Icons.access_time_rounded,
+                        Icon(
+                            isRefundApproved
+                                ? Icons.payments_outlined
+                                : Icons.access_time_rounded,
                             size: 12, color: _textGrey),
                         const SizedBox(width: 4),
-                        Text(flight.timeRange,
+                        Text(
+                            isRefundApproved
+                                ? 'RM ${(flight.refundApprovedAmount ?? 0).toStringAsFixed(2)} refunded'
+                                : flight.timeRange,
                             style: const TextStyle(
                                 fontSize: 12, color: _textGrey)),
                       ]),
+                      if (isRefundApproved) ...[
+                        const SizedBox(height: 3),
+                        Row(children: [
+                          const Icon(Icons.event_rounded,
+                              size: 12, color: _textGrey),
+                          const SizedBox(width: 4),
+                          Text(fmt.format(flight.scheduledDate),
+                              style: const TextStyle(
+                                  fontSize: 12, color: _textGrey)),
+                        ]),
+                      ],
                     ],
                   ),
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 10, vertical: 5),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                   decoration: BoxDecoration(
-                    color: _greenBg,
+                    color: isRefundApproved ? _orangeBg : _greenBg,
                     borderRadius: BorderRadius.circular(99),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
-                    children: const [
-                      Icon(Icons.check_circle_outline_rounded,
-                          size: 11, color: _green),
-                      SizedBox(width: 4),
+                    children: [
+                      Icon(
+                          isRefundApproved
+                              ? Icons.payments_outlined
+                              : Icons.check_circle_outline_rounded,
+                          size: 11,
+                          color: isRefundApproved ? _orange : _green),
+                      const SizedBox(width: 4),
                       Text(
-                        'DONE',
+                        isRefundApproved ? 'REFUND' : 'DONE',
                         style: TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.w700,
-                          color: _green,
+                          color: isRefundApproved ? _orange : _green,
                           letterSpacing: 0.3,
                         ),
                       ),
@@ -667,98 +1165,79 @@ class FlightsScreenState extends State<FlightsScreen>
     );
   }
 
-  // ── Shared helpers ────────────────────────────────────────
-  Widget _sectionLabel(String text) {
-    return Text(
-      text,
-      style: const TextStyle(
-        fontSize: 10,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 1.8,
-        color: _textMid,
-      ),
+  // ── Action handlers ────────────────────────────────────────
+
+  Future<void> _handleReuploadPayment(Booking booking) async {
+    final picker = ImagePicker();
+    final picked = await picker.pickImage(source: ImageSource.gallery);
+    if (picked == null) return;
+
+    if (!mounted) return;
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const Center(child: CircularProgressIndicator()),
     );
+
+    try {
+      final file = File(picked.path);
+      final fileName =
+          'payment_proofs/${booking.id}_${DateTime.now().millisecondsSinceEpoch}.jpg';
+      final task = _storage.ref(fileName).putFile(file);
+      final snap = await task;
+      final url = await snap.ref.getDownloadURL();
+
+      await _bookingService.resubmitWithNewPaymentProof(
+        bookingId: booking.id,
+        newPaymentProofUrl: url,
+        customerName: booking.name,
+        flightDateDisplay: 'your scheduled flight',
+      );
+
+      if (mounted) Navigator.pop(context);
+      _showSnackbar('Payment proof submitted! Admin will review again.');
+    } catch (e) {
+      if (mounted) Navigator.pop(context);
+      _showSnackbar('Failed to upload: $e', isError: true);
+    }
   }
 
-  Widget _infoRow(IconData icon, String text) {
-    return Row(
-      children: [
-        Icon(icon, size: 13, color: _textGrey),
-        const SizedBox(width: 7),
-        Expanded(
-          child: Text(text,
-              style: const TextStyle(fontSize: 13, color: _textMid)),
-        ),
-      ],
+  Future<void> _handleCancelRejectedBooking(Booking booking) async {
+    final confirmed = await _showConfirmDialog(
+      icon: Icons.cancel_rounded,
+      iconColor: _red,
+      title: 'Cancel Booking',
+      body:
+          'Are you sure you want to cancel this booking? This cannot be undone.',
+      confirmLabel: 'Yes, Cancel',
+      confirmColor: _red,
     );
+    if (confirmed != true) return;
+    
+    // Check if widget is still mounted before proceeding
+    if (!mounted) return;
+
+    try {
+      await _bookingService.cancelRejectedBookingByCustomer(
+        bookingId: booking.id,
+        customerName: booking.name,
+      );
+      
+      // Check mounted after async operation completes
+      if (!mounted) return;
+      
+      _showSnackbar('Booking cancelled successfully.');
+    } catch (e) {
+      // Check mounted before showing error snackbar
+      if (!mounted) return;
+      _showSnackbar('Failed to cancel: $e', isError: true);
+    }
   }
 
-  Widget _buildEmpty(
-      {required IconData icon,
-      required String title,
-      required String subtitle}) {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            width: 72,
-            height: 72,
-            decoration: BoxDecoration(
-              color: const Color(0xFFEEF2FF),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Icon(icon, color: _accent, size: 34),
-          ),
-          const SizedBox(height: 16),
-          Text(title,
-              style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: _textDark)),
-          const SizedBox(height: 6),
-          Text(subtitle,
-              style: const TextStyle(fontSize: 13, color: _textGrey)),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildErrorState(String message) {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            width: 72,
-            height: 72,
-            decoration: BoxDecoration(
-              color: _redBg,
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: const Icon(Icons.error_outline_rounded,
-                color: _red, size: 34),
-          ),
-          const SizedBox(height: 16),
-          const Text('Something went wrong',
-              style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: _textDark)),
-          const SizedBox(height: 6),
-          Text(message,
-              style: const TextStyle(fontSize: 12, color: _textGrey),
-              textAlign: TextAlign.center),
-        ],
-      ),
-    );
-  }
-
-  // ── Action methods (logic unchanged) ──────────────────────
   Future<void> _openRescheduleCalendar(FlightEventModel flight) async {
     try {
-      final action = await _bookingActionService
-          .getCurrentRescheduleAction(flight.id);
+      final action =
+          await _bookingActionService.getCurrentRescheduleAction(flight.id);
       if (action == null) {
         _showSnackbar('No reschedule request found.', isError: true);
         return;
@@ -802,6 +1281,10 @@ class FlightsScreenState extends State<FlightsScreen>
       confirmColor: _accent,
     );
     if (confirmed != true) return;
+    
+    // Check if widget is still mounted before proceeding
+    if (!mounted) return;
+    
     try {
       final user = FirebaseAuth.instance.currentUser;
       if (user == null) throw Exception('User not authenticated');
@@ -813,8 +1296,14 @@ class FlightsScreenState extends State<FlightsScreen>
         requestedTimeSlot: flight.timeRange,
         rescheduleReason: 'Customer requested reschedule',
       );
+      
+      // Check mounted after async operation completes
+      if (!mounted) return;
+      
       _showSnackbar('Reschedule request sent to admin.');
     } catch (e) {
+      // Check mounted before showing error snackbar
+      if (!mounted) return;
       _showSnackbar('Failed to request reschedule: $e', isError: true);
     }
   }
@@ -830,44 +1319,221 @@ class FlightsScreenState extends State<FlightsScreen>
       confirmColor: _red,
     );
     if (confirmed != true) return;
+    
+    // Check if widget is still mounted before proceeding
+    if (!mounted) return;
+    
     try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) throw Exception('User not authenticated');
+
+      await _bookingActionService.createCancellationAction(
+        flightEventId: event.id,
+        bookingId: event.bookingId,
+        customerId: user.uid,
+        cancellationReason: 'Customer rejected reschedule request',
+      );
+
+      // Check mounted after first async operation
+      if (!mounted) return;
+
       await _flightEventService.respondToReschedule(
           eventId: event.id, accept: false);
-      _showSnackbar('Reschedule rejected. Refund will be processed.',
+      
+      // Check mounted after second async operation
+      if (!mounted) return;
+      
+      _showSnackbar('Cancellation request sent. Refund will be reviewed.',
           isError: true);
     } catch (e) {
+      // Check mounted before showing error snackbar
+      if (!mounted) return;
       _showSnackbar('Something went wrong: $e', isError: true);
     }
   }
 
   Future<void> _handleCancelFlight(FlightEventModel flight) async {
-    final confirmed = await _showConfirmDialog(
-      icon: Icons.warning_amber_rounded,
-      iconColor: _red,
-      title: 'Cancel Flight',
-      body:
-          'Are you sure you want to cancel this flight? A refund will be processed.',
-      confirmLabel: 'Confirm Cancel',
-      confirmColor: _red,
-    );
-    if (confirmed != true) return;
+    final bankAccountDetails = await _showCancelFlightDialog();
+    if (bankAccountDetails == null) return;
+    
+    // Check if widget is still mounted and context is still valid before proceeding
+    if (!mounted || !context.mounted) return;
+
     try {
       final user = FirebaseAuth.instance.currentUser;
       if (user == null) throw Exception('User not authenticated');
+      
+      // Show loading indicator
+      if (mounted && context.mounted) {
+        showDialog(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => const Center(
+            child: CircularProgressIndicator(),
+          ),
+        );
+      }
+      
       await _bookingActionService.createCancellationAction(
         flightEventId: flight.id,
         bookingId: flight.bookingId,
         customerId: user.uid,
         cancellationReason: 'Customer requested cancellation',
+        bankAccountDetails: bankAccountDetails,
       );
+      
+      // Check mounted again after async operation completes
+      if (!mounted || !context.mounted) return;
+      
+      // Dismiss loading dialog
+      Navigator.pop(context);
+      
       _showSnackbar('Flight cancelled. Refund will be processed.',
           isError: true);
     } catch (e) {
+      // Check mounted before showing error dialog
+      if (!mounted || !context.mounted) return;
+      
+      // Dismiss loading dialog
+      try {
+        Navigator.pop(context);
+      } catch (_) {}
+      
       _showSnackbar('Something went wrong: $e', isError: true);
     }
   }
 
-  // ── Dialog helper ─────────────────────────────────────────
+  // ── Shared helpers ─────────────────────────────────────────
+
+  Future<String?> _showCancelFlightDialog() async {
+    final bankAccountController = TextEditingController();
+
+    try {
+      return await showDialog<String>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => AlertDialog(
+          backgroundColor: Colors.white,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: const Text('Cancel Flight'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Are you sure you want to cancel this flight? A refund will be processed.',
+                style: TextStyle(fontSize: 13, color: _textMid, height: 1.5),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: bankAccountController,
+                keyboardType: TextInputType.text,
+                textInputAction: TextInputAction.done,
+                decoration: InputDecoration(
+                  labelText: 'Bank details for refund',
+                  hintText: 'Example: Maybank, Nur Aina, 1234567890',
+                  helperText: 'Enter bank name, account holder, and number',
+                  border: const OutlineInputBorder(),
+                ),
+                minLines: 3,
+                maxLines: 3,
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.pop(dialogContext);
+              },
+              child: const Text('Go Back'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                final details = bankAccountController.text.trim();
+                if (details.isEmpty) {
+                  // Show validation error as snackbar instead of in dialog
+                  ScaffoldMessenger.of(dialogContext).showSnackBar(
+                    const SnackBar(
+                      content: Text('Please enter your bank account details'),
+                      backgroundColor: Colors.red,
+                      duration: Duration(seconds: 2),
+                    ),
+                  );
+                  return;
+                }
+                Navigator.pop(dialogContext, details);
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _red,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Confirm Cancel'),
+            ),
+          ],
+        ),
+      );
+    } finally {
+      bankAccountController.dispose();
+    }
+  }
+
+  Widget _sectionLabel(String text) {
+    return Text(
+      text,
+      style: const TextStyle(
+        fontSize: 10,
+        fontWeight: FontWeight.w700,
+        letterSpacing: 1.8,
+        color: _textMid,
+      ),
+    );
+  }
+
+  Widget _infoRow(IconData icon, String text, {Color? iconColor}) {
+    return Row(
+      children: [
+        Icon(icon, size: 13, color: iconColor ?? _textGrey),
+        const SizedBox(width: 7),
+        Expanded(
+          child: Text(text,
+              style: const TextStyle(fontSize: 13, color: _textMid)),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildEmpty(
+      {required IconData icon,
+      required String title,
+      required String subtitle}) {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Container(
+            width: 72,
+            height: 72,
+            decoration: BoxDecoration(
+              color: const Color(0xFFEEF2FF),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Icon(icon, color: _accent, size: 34),
+          ),
+          const SizedBox(height: 16),
+          Text(title,
+              style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  color: _textDark)),
+          const SizedBox(height: 6),
+          Text(subtitle,
+              style: const TextStyle(fontSize: 13, color: _textGrey)),
+        ],
+      ),
+    );
+  }
+
   Future<bool?> _showConfirmDialog({
     required IconData icon,
     required Color iconColor,
@@ -910,8 +1576,8 @@ class FlightsScreenState extends State<FlightsScreen>
             Padding(
               padding: const EdgeInsets.all(20),
               child: Text(body,
-                  style:
-                      const TextStyle(fontSize: 13, color: _textMid, height: 1.5)),
+                  style: const TextStyle(
+                      fontSize: 13, color: _textMid, height: 1.5)),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -942,7 +1608,8 @@ class FlightsScreenState extends State<FlightsScreen>
                       padding: const EdgeInsets.symmetric(vertical: 11),
                     ),
                     child: Text(confirmLabel,
-                        style: const TextStyle(fontWeight: FontWeight.w600)),
+                        style:
+                            const TextStyle(fontWeight: FontWeight.w600)),
                   ),
                 ),
               ]),
@@ -953,17 +1620,20 @@ class FlightsScreenState extends State<FlightsScreen>
     );
   }
 
-  // ── Snackbar helper ───────────────────────────────────────
   void _showSnackbar(String message, {bool isError = false}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.clearSnackBars();
+    messenger.showSnackBar(
       SnackBar(
         content: Row(children: [
           Icon(
             isError
                 ? Icons.error_outline_rounded
                 : Icons.check_circle_outline_rounded,
-            color: isError ? const Color(0xFFEF5350) : const Color(0xFF4CAF50),
+            color: isError
+                ? const Color(0xFFEF5350)
+                : const Color(0xFF4CAF50),
             size: 16,
           ),
           const SizedBox(width: 8),
@@ -971,6 +1641,12 @@ class FlightsScreenState extends State<FlightsScreen>
         ]),
         backgroundColor: const Color(0xFF1A1A2E),
         behavior: SnackBarBehavior.floating,
+        duration: const Duration(days: 1),
+        action: SnackBarAction(
+          label: 'Dismiss',
+          textColor: Colors.white,
+          onPressed: () => messenger.hideCurrentSnackBar(),
+        ),
         shape:
             RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       ),

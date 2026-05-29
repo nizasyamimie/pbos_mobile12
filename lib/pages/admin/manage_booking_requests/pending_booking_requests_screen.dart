@@ -163,6 +163,7 @@ class _PendingBookingRequestsScreenState extends State<PendingBookingRequestsScr
   final requestedTime = action.rescheduleData?.requestedTimeSlot;
   final reason = action.rescheduleData?.rescheduleReason ??
       action.cancellationData?.cancellationReason;
+  final bankAccountDetails = action.cancellationData?.bankAccountDetails;
   final refundInfo = action.cancellationData?.refundCalculated;
 
   final typeColor = isReschedule ? Colors.blue.shade700 : Colors.orange.shade700;
@@ -345,6 +346,17 @@ class _PendingBookingRequestsScreenState extends State<PendingBookingRequestsScr
               ],
 
               // ── Refund Block (cancellation only) ─────────────────────
+              if (!isReschedule &&
+                  bankAccountDetails != null &&
+                  bankAccountDetails.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                _infoRow(
+                  Icons.account_balance_rounded,
+                  'Bank Account',
+                  bankAccountDetails,
+                ),
+              ],
+
               if (!isReschedule && refundInfo != null) ...[
                 const SizedBox(height: 12),
                 Container(

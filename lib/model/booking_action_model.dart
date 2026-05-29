@@ -108,31 +108,33 @@ class BookingAction {
         (e) => e.name == data['actionType'],
         orElse: () => BookingActionType.cancel,
       ),
-      createdAt: data['createdAt'] ?? Timestamp.now(),
+      createdAt: data['createdAt'] as Timestamp? ?? Timestamp.now(),
       status: BookingActionStatus.values.firstWhere(
         (e) => e.name == data['status'],
         orElse: () => BookingActionStatus.pendingAdminReview,
       ),
-      submittedAt: data['submittedAt'] ?? Timestamp.now(),
+      submittedAt: data['submittedAt'] as Timestamp? ?? Timestamp.now(),
       requestedBy: data['requestedBy'] ?? '',
-      adminApprovedAt: data['adminApprovedAt'],
+      adminApprovedAt: data['adminApprovedAt'] as Timestamp?,
       adminApprovedBy: data['adminApprovedBy'],
-      adminRejectedAt: data['adminRejectedAt'],
+      adminRejectedAt: data['adminRejectedAt'] as Timestamp?,
       adminRejectedBy: data['adminRejectedBy'],
       adminRejectionReason: data['adminRejectionReason'],
       adminNotes: data['adminNotes'],
-      executedAt: data['executedAt'],
-      originalFlightDate: data['originalFlightDate'] ?? Timestamp.now(),
+      executedAt: data['executedAt'] as Timestamp?,
+      originalFlightDate: data['originalFlightDate'] as Timestamp? ?? Timestamp.now(),
       hoursBeforeFlight: data['hoursBeforeFlight'] ?? 0,
       isValidByBusinessRules: data['isValidByBusinessRules'] ?? false,
       validationErrors: List<String>.from(data['validationErrors'] ?? []),
       rescheduleData: data['rescheduleData'] != null
-          ? RescheduleData.fromJson(data['rescheduleData'])
+          ? RescheduleData.fromJson(
+              Map<String, dynamic>.from(data['rescheduleData'] as Map))
           : null,
       cancellationData: data['cancellationData'] != null
-          ? CancellationData.fromJson(data['cancellationData'])
+          ? CancellationData.fromJson(
+              Map<String, dynamic>.from(data['cancellationData'] as Map))
           : null,
-      lastModifiedAt: data['lastModifiedAt'] ?? Timestamp.now(),
+      lastModifiedAt: data['lastModifiedAt'] as Timestamp? ?? Timestamp.now(),
     );
   }
 }
@@ -176,12 +178,12 @@ class RescheduleData {
 
   factory RescheduleData.fromJson(Map<String, dynamic> json) {
     return RescheduleData(
-      requestedNewDate: json['requestedNewDate'] ?? Timestamp.now(),
+      requestedNewDate: json['requestedNewDate'] as Timestamp? ?? Timestamp.now(),
       requestedTimeSlot: json['requestedTimeSlot'] ?? '',
       rescheduleReason: json['rescheduleReason'] ?? '',
       rescheduleCount: json['rescheduleCount'] ?? 0,
       isWithinRescheduleLimit: json['isWithinRescheduleLimit'] ?? false,
-      approvedNewDate: json['approvedNewDate'],
+      approvedNewDate: json['approvedNewDate'] as Timestamp?,
       approvedTimeSlot: json['approvedTimeSlot'],
       newFlightEventId: json['newFlightEventId'],
       oldFlightEventId: json['oldFlightEventId'],
@@ -191,6 +193,7 @@ class RescheduleData {
 
 class CancellationData {
   final String cancellationReason;
+  final String? bankAccountDetails;
   final RefundCalculated refundCalculated;
   final RefundApproved? refundApproved;
   final RefundRejected? refundRejected;
@@ -198,6 +201,7 @@ class CancellationData {
 
   CancellationData({
     required this.cancellationReason,
+    this.bankAccountDetails,
     required this.refundCalculated,
     this.refundApproved,
     this.refundRejected,
@@ -207,6 +211,7 @@ class CancellationData {
   Map<String, dynamic> toJson() {
     return {
       'cancellationReason': cancellationReason,
+      'bankAccountDetails': bankAccountDetails,
       'refundCalculated': refundCalculated.toJson(),
       'refundApproved': refundApproved?.toJson(),
       'refundRejected': refundRejected?.toJson(),
@@ -217,16 +222,19 @@ class CancellationData {
   factory CancellationData.fromJson(Map<String, dynamic> json) {
     return CancellationData(
       cancellationReason: json['cancellationReason'] ?? '',
+      bankAccountDetails: json['bankAccountDetails'],
       refundCalculated: RefundCalculated.fromJson(
-        json['refundCalculated'] ?? {},
+        Map<String, dynamic>.from(json['refundCalculated'] as Map? ?? {}),
       ),
       refundApproved: json['refundApproved'] != null
-          ? RefundApproved.fromJson(json['refundApproved'])
+          ? RefundApproved.fromJson(
+              Map<String, dynamic>.from(json['refundApproved'] as Map))
           : null,
       refundRejected: json['refundRejected'] != null
-          ? RefundRejected.fromJson(json['refundRejected'])
+          ? RefundRejected.fromJson(
+              Map<String, dynamic>.from(json['refundRejected'] as Map))
           : null,
-      bookingMarkedCancelledAt: json['bookingMarkedCancelledAt'],
+      bookingMarkedCancelledAt: json['bookingMarkedCancelledAt'] as Timestamp?,
     );
   }
 }
@@ -264,7 +272,7 @@ class RefundCalculated {
 
   factory RefundCalculated.fromJson(Map<String, dynamic> json) {
     return RefundCalculated(
-      requestedAt: json['requestedAt'] ?? Timestamp.now(),
+      requestedAt: json['requestedAt'] as Timestamp? ?? Timestamp.now(),
       timelineHours: json['timelineHours'] ?? 0,
       refundPercentage: json['refundPercentage'] ?? 0,
       refundReason: json['refundReason'] ?? '',
@@ -308,7 +316,7 @@ class RefundApproved {
 
   factory RefundApproved.fromJson(Map<String, dynamic> json) {
     return RefundApproved(
-      approvedAt: json['approvedAt'] ?? Timestamp.now(),
+      approvedAt: json['approvedAt'] as Timestamp? ?? Timestamp.now(),
       approvedBy: json['approvedBy'] ?? '',
       approvedAmount: (json['approvedAmount'] ?? 0).toDouble(),
       adminNotes: json['adminNotes'],
@@ -317,7 +325,7 @@ class RefundApproved {
         (e) => e.name == json['status'],
         orElse: () => RefundStatus.approved,
       ),
-      completedAt: json['completedAt'],
+      completedAt: json['completedAt'] as Timestamp?,
     );
   }
 }
@@ -346,7 +354,7 @@ class RefundRejected {
 
   factory RefundRejected.fromJson(Map<String, dynamic> json) {
     return RefundRejected(
-      rejectedAt: json['rejectedAt'] ?? Timestamp.now(),
+      rejectedAt: json['rejectedAt'] as Timestamp? ?? Timestamp.now(),
       rejectedBy: json['rejectedBy'] ?? '',
       reason: json['reason'] ?? '',
       notes: json['notes'],

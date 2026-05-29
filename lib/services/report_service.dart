@@ -5,14 +5,16 @@ import '../model/flight_event_model.dart';
 class ReportService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
-  /// Generate pilot salary report for a specific month
+  // ── Pilot Salary Report ──────────────────────────────────────────────────────
+
+  /// Generates pilot salary report for any given month/year (past or future).
   Future<List<PilotSalaryReport>> generatePilotSalaryReport({
     required int month,
     required int year,
   }) async {
     try {
       final startDate = DateTime(year, month, 1);
-      final endDate = DateTime(year, month + 1, 0, 23, 59, 59);
+      final endDate   = DateTime(year, month + 1, 0, 23, 59, 59);
 
       final eventsSnapshot = await _firestore
           .collection('flight_events')
@@ -23,24 +25,21 @@ class ReportService {
               isLessThanOrEqualTo: Timestamp.fromDate(endDate))
           .get();
 
-      // Group flights by pilot
+      // Group completed flights by pilot
       final Map<String, List<FlightEventModel>> pilotFlights = {};
 
-      for (var doc in eventsSnapshot.docs) {
-        final event = FlightEventModel.fromFirestore(doc);
+      for (final doc in eventsSnapshot.docs) {
+        final event   = FlightEventModel.fromFirestore(doc);
         final pilotId = event.assignedPilotId;
-
         if (pilotId == null || pilotId.isEmpty) continue;
-
-        pilotFlights.putIfAbsent(pilotId, () => []);
-        pilotFlights[pilotId]!.add(event);
+        pilotFlights.putIfAbsent(pilotId, () => []).add(event);
       }
 
-      // Calculate salary for each pilot
-      final List<PilotSalaryReport> reports = [];
+      // Resolve pilot names and build reports
       const double salaryPerFlight = 100.0;
+      final List<PilotSalaryReport> reports = [];
 
-      for (var entry in pilotFlights.entries) {
+      for (final entry in pilotFlights.entries) {
         final pilotDoc = await _firestore
             .collection('pilots')
             .doc(entry.key)
@@ -48,37 +47,41 @@ class ReportService {
 
         if (!pilotDoc.exists) continue;
 
-        final pilotName = pilotDoc.data()?['name'] ?? 'Unknown Pilot';
+        final pilotName = pilotDoc.data()?['name'] as String? ?? 'Unknown Pilot';
 
         reports.add(PilotSalaryReport(
-          pilotId: entry.key,
-          pilotName: pilotName,
+          pilotId:      entry.key,
+          pilotName:    pilotName,
           totalFlights: entry.value.length,
-          totalSalary: entry.value.length * salaryPerFlight,
-          month: month,
-          year: year,
+          totalSalary:  entry.value.length * salaryPerFlight,
+          month:        month,
+          year:         year,
         ));
       }
 
-      // Sort by total salary descending
       reports.sort((a, b) => b.totalSalary.compareTo(a.totalSalary));
-
       return reports;
     } catch (e) {
       throw Exception('Failed to generate pilot salary report: $e');
     }
   }
 
-  /// Generate monthly booking report
+  // ── Monthly Booking Report ───────────────────────────────────────────────────
+
+  /// Generates monthly booking report.
+  ///
+  /// - Revenue    → derived from completed flights (flight_events where status = 'completed')
+  /// - Cancelled  → from flight_events where status = 'cancelled'
+  /// - Approved   → from bookings where status = 'approved'
   Future<MonthlyReport> generateMonthlyReport({
     required int month,
     required int year,
   }) async {
     try {
       final startDate = DateTime(year, month, 1);
-      final endDate = DateTime(year, month + 1, 0, 23, 59, 59);
+      final endDate   = DateTime(year, month + 1, 0, 23, 59, 59);
 
-      // Get all bookings for the month
+      // ── 1. Bookings ────────────────────────────────────────────────────────
       final bookingsSnapshot = await _firestore
           .collection('bookings')
           .where('createdAt',
@@ -87,32 +90,22 @@ class ReportService {
               isLessThanOrEqualTo: Timestamp.fromDate(endDate))
           .get();
 
-      int totalBookings = bookingsSnapshot.docs.length;
+      int totalBookings    = bookingsSnapshot.docs.length;
       int approvedBookings = 0;
-      int cancelledBookings = 0;
-      double totalRevenue = 0.0;
       final Set<String> uniqueCustomers = {};
 
-      for (var doc in bookingsSnapshot.docs) {
-        final data = doc.data();
+      for (final doc in bookingsSnapshot.docs) {
+        final data   = doc.data();
         final status = data['status'] as String? ?? '';
 
-        if (status == 'approved') {
-          approvedBookings++;
-          totalRevenue += 180.0;
-        }
-        if (status == 'rejected') {
-          cancelledBookings++;
-        }
+        if (status == 'approved') approvedBookings++;
 
         final userId = data['userId'] as String? ?? '';
-        if (userId.isNotEmpty) {
-          uniqueCustomers.add(userId);
-        }
+        if (userId.isNotEmpty) uniqueCustomers.add(userId);
       }
 
-      // Get total completed flights for the month
-      final eventsSnapshot = await _firestore
+      // ── 2. Completed flights → drives revenue ──────────────────────────────
+      final completedSnapshot = await _firestore
           .collection('flight_events')
           .where('scheduledDate',
               isGreaterThanOrEqualTo: Timestamp.fromDate(startDate))
@@ -121,18 +114,31 @@ class ReportService {
           .where('status', isEqualTo: 'completed')
           .get();
 
+      final int    totalFlights  = completedSnapshot.docs.length;
+      final double totalRevenue  = totalFlights * 180.0;
+
+      // ── 3. Cancelled flights from flight_events ────────────────────────────
+      final cancelledSnapshot = await _firestore
+          .collection('flight_events')
+          .where('scheduledDate',
+              isGreaterThanOrEqualTo: Timestamp.fromDate(startDate))
+          .where('scheduledDate',
+              isLessThanOrEqualTo: Timestamp.fromDate(endDate))
+          .where('status', isEqualTo: 'cancelled')
+          .get();
+
       return MonthlyReport(
-        month: month,
-        year: year,
-        totalBookings: totalBookings,
-        approvedBookings: approvedBookings,
-        cancelledBookings: cancelledBookings,
-        totalRevenue: totalRevenue,
-        totalFlights: eventsSnapshot.docs.length,
-        totalCustomers: uniqueCustomers.length,
+        month:             month,
+        year:              year,
+        totalBookings:     totalBookings,
+        approvedBookings:  approvedBookings,
+        cancelledBookings: cancelledSnapshot.docs.length,
+        totalRevenue:      totalRevenue,
+        totalFlights:      totalFlights,
+        totalCustomers:    uniqueCustomers.length,
       );
     } catch (e) {
       throw Exception('Failed to generate monthly report: $e');
     }
   }
-}
+} 

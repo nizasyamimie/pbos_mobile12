@@ -11,6 +11,7 @@ import '../../../model/equipment_group_model.dart';
 import '../../../shared/models/weather_model.dart';
 import '../../../shared/services/weather_service.dart';
 import '../../../shared/utils/safety_decision_tree.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
 class FlightEventDetailScreen extends StatefulWidget {
   final String eventId;
@@ -340,6 +341,9 @@ class _FlightEventDetailScreenState extends State<FlightEventDetailScreen> {
   // ── Cancel ──────────────────────────────────────────────────────────────
 
   Future<void> _cancelEvent() async {
+    final event = _event;
+    if (event == null) return;
+
     final reasonController = TextEditingController();
 
     final result = await showDialog<String>(
@@ -367,11 +371,30 @@ class _FlightEventDetailScreenState extends State<FlightEventDetailScreen> {
 
     if (result != null && result.trim().isNotEmpty) {
       try {
-        await _flightEventService.cancelFlightEvent(eventId: widget.eventId, reason: result);
+        final currentUser = FirebaseAuth.instance.currentUser;
+        final adminId = currentUser?.uid;
+        if (adminId == null) {
+          throw Exception('Admin user is not authenticated.');
+        }
+
+        if (event.customerIds.isEmpty) {
+          throw Exception('Event data is missing customer information.');
+        }
+
+        await _bookingActionService.createAdminCancellationAction(
+          flightEventId: widget.eventId,
+          bookingId: event.bookingId,
+          customerId: event.customerIds.first,
+          adminId: adminId,
+          cancellationReason: result.trim(),
+        );
         if (!mounted) return;
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('Flight event cancelled')));
-        Navigator.pop(context);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Cancellation request sent for refund processing'),
+          ),
+        );
+        _loadData();
       } catch (e) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
@@ -426,8 +449,9 @@ class _FlightEventDetailScreenState extends State<FlightEventDetailScreen> {
 
             if (event.status == FlightStatus.weatherUnsafe) ...[
               _WeatherUnsafeCard(
+                hasCancellationRequest: event.currentCancelActionId != null,
                 onReschedule: _rescheduleEvent,
-                onCancel:     _cancelEvent,
+                onCancel: _cancelEvent,
               ),
               const SizedBox(height: 16),
             ],
@@ -825,10 +849,15 @@ class _AutoWeatherRow extends StatelessWidget {
 // ── Weather Unsafe Card ───────────────────────────────────────────────────────
 
 class _WeatherUnsafeCard extends StatelessWidget {
+  final bool hasCancellationRequest;
   final VoidCallback onReschedule;
   final VoidCallback onCancel;
 
-  const _WeatherUnsafeCard({required this.onReschedule, required this.onCancel});
+  const _WeatherUnsafeCard({
+    required this.hasCancellationRequest,
+    required this.onReschedule,
+    required this.onCancel,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -863,12 +892,41 @@ class _WeatherUnsafeCard extends StatelessWidget {
               style: TextStyle(color: Colors.deepOrange.shade800, fontSize: 13),
             ),
             const SizedBox(height: 16),
+            if (hasCancellationRequest) ...[
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.orange.shade100,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.orange.shade300),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.hourglass_top_rounded,
+                        color: Colors.orange.shade800, size: 18),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Cancellation request is pending in Booking Change Requests.',
+                        style: TextStyle(
+                          color: Colors.orange.shade900,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
             Row(
               children: [
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed: onReschedule,
-                    icon:  const Icon(Icons.calendar_today),
+                    onPressed: hasCancellationRequest ? null : onReschedule,
+                    icon: const Icon(Icons.calendar_today),
                     label: const Text('Reschedule'),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: Colors.indigo,
@@ -880,9 +938,11 @@ class _WeatherUnsafeCard extends StatelessWidget {
                 const SizedBox(width: 12),
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed: onCancel,
-                    icon:  const Icon(Icons.cancel_outlined),
-                    label: const Text('Cancel Event'),
+                    onPressed: hasCancellationRequest ? null : onCancel,
+                    icon: const Icon(Icons.cancel_outlined),
+                    label: Text(
+                      hasCancellationRequest ? 'Pending' : 'Cancel Event',
+                    ),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: Colors.red,
                       side: const BorderSide(color: Colors.red),
@@ -1169,6 +1229,26 @@ class _ReadyForFlightCard extends StatelessWidget {
 
   const _ReadyForFlightCard({required this.event, required this.onConfirm});
 
+  Future<String> _fetchPilotName(String pilotId) async {
+    final doc = await FirebaseFirestore.instance
+        .collection('pilots')
+        .doc(pilotId)
+        .get();
+    return doc.data()?['name'] ?? pilotId;
+  }
+
+  Future<List<String>> _fetchEquipmentNames(List<String> equipmentIds) async {
+  if (equipmentIds.isEmpty) return [];
+  
+  final futures = equipmentIds.map((id) => FirebaseFirestore.instance
+      .collection('equipment_groups') // fixed collection name
+      .doc(id)
+      .get());
+  
+  final List<DocumentSnapshot> docs = await Future.wait(futures);
+  return docs.map((doc) => (doc.data() as Map<String, dynamic>?)?['groupName'] as String? ?? doc.id).toList();
+}
+
   @override
   Widget build(BuildContext context) {
     return Card(
@@ -1202,26 +1282,57 @@ class _ReadyForFlightCard extends StatelessWidget {
               style: TextStyle(color: Colors.grey.shade700, fontSize: 13),
             ),
             const SizedBox(height: 12),
-            _InfoRow(
-              icon:  Icons.flight_takeoff,
-              label: 'Pilot',
-              value: event.assignedPilotId ?? '—',
-            ),
-            _InfoRow(
-              icon:  Icons.build,
-              label: 'Equipment',
-              value: '${event.assignedEquipmentIds.length} item(s) assigned',
-            ),
+
+            // Pilot name lookup
+            if (event.assignedPilotId != null)
+              FutureBuilder<String>(
+                future: _fetchPilotName(event.assignedPilotId!),
+                builder: (context, snapshot) {
+                  final pilotName = snapshot.data ?? event.assignedPilotId!;
+                  return _InfoRow(
+                    icon: Icons.person,
+                    label: 'Pilot',
+                    value: snapshot.connectionState == ConnectionState.waiting
+                        ? 'Loading...'
+                        : pilotName,
+                  );
+                },
+              )
+            else
+              const _InfoRow(
+                icon: Icons.person,
+                label: 'Pilot',
+                value: '—',
+              ),
+
+            // Equipment group names lookup
+            FutureBuilder<List<String>>(
+  future: _fetchEquipmentNames(event.assignedEquipmentIds),
+  builder: (context, snapshot) {
+    final String equipmentDisplay;
+    if (snapshot.connectionState == ConnectionState.waiting) {
+      equipmentDisplay = 'Loading...';
+    } else if (snapshot.hasData && snapshot.data!.isNotEmpty) {
+      equipmentDisplay = snapshot.data!.join(', ');
+    } else {
+      equipmentDisplay = '${event.assignedEquipmentIds.length} item(s) assigned';
+    }
+    return _InfoRow(
+      icon: Icons.build,
+      label: 'Equipment', // label shown in UI
+      value: equipmentDisplay, // now shows groupName values e.g. "Drone A, Drone B"
+    );
+  },
+),
+
             const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-            ),
+            SizedBox(width: double.infinity),
           ],
         ),
       ),
     );
   }
-}
+} 
 
 // ── Reschedule Pending Card ───────────────────────────────────────────────────
 

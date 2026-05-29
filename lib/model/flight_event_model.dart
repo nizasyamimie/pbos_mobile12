@@ -43,6 +43,9 @@ class FlightEventModel {
   final String? notes;
   final String? currentRescheduleActionId;
   final String? currentCancelActionId;
+  final double? refundApprovedAmount;
+  final String? refundStatus;
+  final Timestamp? refundProcessedAt;
   final Timestamp createdAt;
   final Timestamp? updatedAt;
   final Timestamp? customerRespondedAt;
@@ -65,6 +68,9 @@ class FlightEventModel {
     this.notes,
     this.currentRescheduleActionId,
     this.currentCancelActionId,
+    this.refundApprovedAmount,
+    this.refundStatus,
+    this.refundProcessedAt,
     required this.createdAt,
     this.updatedAt,
     this.customerRespondedAt,
@@ -99,6 +105,9 @@ class FlightEventModel {
       'notes': notes,
       'currentRescheduleActionId': currentRescheduleActionId,
       'currentCancelActionId': currentCancelActionId,
+      'refundApprovedAmount': refundApprovedAmount,
+      'refundStatus': refundStatus,
+      'refundProcessedAt': refundProcessedAt,
       'createdAt': createdAt,
       'updatedAt': updatedAt ?? FieldValue.serverTimestamp(),
       'customerRespondedAt': customerRespondedAt,
@@ -154,6 +163,10 @@ class FlightEventModel {
       notes: data['notes'] as String?,
       currentRescheduleActionId: data['currentRescheduleActionId'] as String?,
       currentCancelActionId: data['currentCancelActionId'] as String?,
+      refundApprovedAmount:
+          (data['refundApprovedAmount'] as num?)?.toDouble(),
+      refundStatus: data['refundStatus'] as String?,
+      refundProcessedAt: data['refundProcessedAt'] as Timestamp?,
       createdAt: data['createdAt'] as Timestamp? ?? Timestamp.now(),
       updatedAt: data['updatedAt'] as Timestamp?,
       customerRespondedAt: data['customerRespondedAt'] as Timestamp?,
@@ -178,6 +191,9 @@ class FlightEventModel {
     String? notes,
     String? currentRescheduleActionId,
     String? currentCancelActionId,
+    double? refundApprovedAmount,
+    String? refundStatus,
+    Timestamp? refundProcessedAt,
     Timestamp? createdAt,
     Timestamp? updatedAt,
     Timestamp? customerRespondedAt,
@@ -201,9 +217,12 @@ class FlightEventModel {
       notes: notes ?? this.notes,
       currentRescheduleActionId: currentRescheduleActionId ?? this.currentRescheduleActionId,
       currentCancelActionId: currentCancelActionId ?? this.currentCancelActionId,
+      refundApprovedAmount: refundApprovedAmount ?? this.refundApprovedAmount,
+      refundStatus: refundStatus ?? this.refundStatus,
+      refundProcessedAt: refundProcessedAt ?? this.refundProcessedAt,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       customerRespondedAt: customerRespondedAt ?? this.customerRespondedAt,
     );
   }
-} 
+}

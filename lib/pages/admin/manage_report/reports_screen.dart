@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../../services/report_service.dart';
 import '../../../model/report_model.dart';
-import '../logout.dart'; // for AppBarWithLogout
+import '../logout.dart';
 
 class ReportsScreen extends StatefulWidget {
   const ReportsScreen({Key? key}) : super(key: key);
@@ -89,12 +89,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
       elevation: 0,
       backgroundColor: _indigo,
       actions: [
-    IconButton(
-      icon: const Icon(Icons.logout, color: Colors.white),
-      onPressed: () => AppBarWithLogout.handleLogout(context),
-    ),
-  ],
-
+        IconButton(
+          icon: const Icon(Icons.logout, color: Colors.white),
+          onPressed: () => AppBarWithLogout.handleLogout(context),
+        ),
+      ],
       automaticallyImplyLeading: false,
       flexibleSpace: FlexibleSpaceBar(
         background: Container(
@@ -155,7 +154,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
   Widget _buildTypeSelector() {
     return Column(
       children: ReportType.values.map((type) {
-        final cfg = _typeConfig[type]!;
+        final cfg      = _typeConfig[type]!;
         final selected = _selectedReportType == type;
         return Padding(
           padding: const EdgeInsets.only(bottom: 10),
@@ -226,7 +225,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
                       color: selected ? _accent : Colors.white,
                       shape: BoxShape.circle,
                       border: Border.all(
-                        color: selected ? _accent : const Color(0xFFBDBDBD),
+                        color:
+                            selected ? _accent : const Color(0xFFBDBDBD),
                         width: 1.5,
                       ),
                     ),
@@ -404,10 +404,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
           icon: Icons.bar_chart_rounded,
         ),
         const SizedBox(height: 16),
-        // Revenue card — hero stat
         _buildRevenueHero(report.totalRevenue),
         const SizedBox(height: 12),
-        // Stats grid
         GridView.count(
           crossAxisCount: 2,
           shrinkWrap: true,
@@ -436,7 +434,6 @@ class _ReportsScreenState extends State<ReportsScreen> {
         if (reports.isEmpty)
           _buildEmptyReport()
         else ...[
-          // Total payout hero
           _buildTotalPayoutHero(
               reports.fold(0.0, (sum, r) => sum + r.totalSalary)),
           const SizedBox(height: 12),
@@ -784,13 +781,13 @@ class _ReportsScreenState extends State<ReportsScreen> {
       if (_selectedReportType == ReportType.pilotSalary) {
         final reports = await _reportService.generatePilotSalaryReport(
           month: _selectedMonth.month,
-          year: _selectedMonth.year,
+          year:  _selectedMonth.year,
         );
         setState(() => _reportData = reports);
       } else {
         final report = await _reportService.generateMonthlyReport(
           month: _selectedMonth.month,
-          year: _selectedMonth.year,
+          year:  _selectedMonth.year,
         );
         setState(() => _reportData = report);
       }
@@ -820,7 +817,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
       context: context,
       initialDate: _selectedMonth,
       firstDate: DateTime(2020),
-      lastDate: DateTime.now(),
+      // ✅ Fixed: allow future months for pilot salary forecasting
+      lastDate: DateTime(DateTime.now().year + 2),
       initialDatePickerMode: DatePickerMode.year,
       builder: (context, child) => Theme(
         data: Theme.of(context).copyWith(
@@ -853,4 +851,4 @@ class _ReportStat {
     required this.color,
     required this.bg,
   });
-}
+} 
