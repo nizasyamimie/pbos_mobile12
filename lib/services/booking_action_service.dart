@@ -238,9 +238,10 @@ class BookingActionService {
   // ─────────────────────────────────────────────
 
   /// Calculate refund based on hours before flight.
-  /// If flight status is [FlightStatus.rescheduleRejected], customer gets 100% refund.
+  /// If [isRescheduleRejection] is true, customer gets 100% refund.
   Future<RefundCalculated> calculateRefund({
     required String flightEventId,
+    bool isRescheduleRejection = false,
   }) async {
     try {
       final flightDoc = await _firestore
@@ -265,11 +266,10 @@ class BookingActionService {
       bool isRefundable = true;
       String? denyReason;
 
-      // Read reschedule rejection directly from flight status enum
-      final isRescheduleRejection =
+      final isRescheduleRejectedStatus =
           flight.status == FlightStatus.rescheduleRejected;
 
-      if (isRescheduleRejection) {
+      if (isRescheduleRejection || isRescheduleRejectedStatus) {
         refundPercentage = 100;
         refundReason = 'Full refund: Reschedule rejection';
       } else if (hoursBeforeFlight >= 48) {
@@ -312,6 +312,7 @@ class BookingActionService {
     required String customerId,
     required String cancellationReason,
     String? bankAccountDetails,
+    bool isRescheduleRejection = false,
   }) async {
     try {
       final flightDoc = await _firestore
@@ -329,9 +330,9 @@ class BookingActionService {
         throw Exception('This flight does not belong to you');
       }
 
-      // calculateRefund reads flight status internally to detect rescheduleRejected
       final refundCalculated = await calculateRefund(
         flightEventId: flightEventId,
+        isRescheduleRejection: isRescheduleRejection,
       );
 
       if (!refundCalculated.isRefundable) {

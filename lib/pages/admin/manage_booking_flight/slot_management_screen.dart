@@ -332,19 +332,7 @@ class AdminSlotCard extends StatelessWidget {
               child: Row(
                 children: [
                   if (onViewBooking != null) ...[
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        onPressed: onViewBooking,
-                        label: const Text('View'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.green,
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                        ),
-                      ),
-                    ),
+                
                     const SizedBox(width: 8),
                   ],
                   Expanded(

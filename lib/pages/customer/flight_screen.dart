@@ -1323,6 +1323,12 @@ class FlightsScreenState extends State<FlightsScreen>
     // Check if widget is still mounted before proceeding
     if (!mounted) return;
     
+    final bankAccountDetails = await _showCancelFlightDialog();
+    if (bankAccountDetails == null) return;
+
+    // Check if widget is still mounted before proceeding
+    if (!mounted) return;
+
     try {
       final user = FirebaseAuth.instance.currentUser;
       if (user == null) throw Exception('User not authenticated');
@@ -1332,6 +1338,8 @@ class FlightsScreenState extends State<FlightsScreen>
         bookingId: event.bookingId,
         customerId: user.uid,
         cancellationReason: 'Customer rejected reschedule request',
+        bankAccountDetails: bankAccountDetails,
+        isRescheduleRejection: true,
       );
 
       // Check mounted after first async operation
