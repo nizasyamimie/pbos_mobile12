@@ -99,6 +99,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             sliver: StreamBuilder<List<NotificationModel>>(
               stream: _svc.getUserNotifications(_uid!),
               builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return SliverToBoxAdapter(
+                    child: _buildError(snapshot.error.toString()),
+                  );
+                }
                 if (snapshot.connectionState == ConnectionState.waiting) {
                   return const SliverToBoxAdapter(
                     child: Center(child: CircularProgressIndicator()),
@@ -119,7 +124,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                         padding: const EdgeInsets.only(bottom: 10),
                         child: _NotificationTile(
                           notification: n,
-                          onTap: () => _svc.markAsRead(n.id),
+                          onMarkRead: () => _svc.markAsRead(n.id),
                         ),
                       );
                     },
@@ -165,6 +170,39 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       ),
     );
   }
+
+  Widget _buildError(String message) {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const SizedBox(height: 80),
+          Container(
+            width: 72,
+            height: 72,
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFEBEE),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: const Icon(Icons.error_outline_rounded,
+                color: _red, size: 34),
+          ),
+          const SizedBox(height: 16),
+          const Text(
+            'Notification error',
+            style: TextStyle(
+                fontSize: 16, fontWeight: FontWeight.w600, color: _textDark),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 13, color: _textGrey),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -173,7 +211,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
 class _NotificationTile extends StatelessWidget {
   final NotificationModel notification;
-  final VoidCallback onTap;
+  final VoidCallback onMarkRead;
 
   static const _indigo   = Color(0xFF1A237E);
   static const _accent   = Color(0xFF3D5AFE);
@@ -190,7 +228,7 @@ class _NotificationTile extends StatelessWidget {
 
   const _NotificationTile({
     required this.notification,
-    required this.onTap,
+    required this.onMarkRead,
   });
 
   // Pick icon + colour based on notification type
@@ -248,10 +286,8 @@ class _NotificationTile extends StatelessWidget {
     final s = _style;
     final isUnread = !notification.isRead;
 
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        decoration: BoxDecoration(
+    return Container(
+      decoration: BoxDecoration(
           color: isUnread
               ? const Color(0xFFEEF2FF).withOpacity(0.6)
               : Colors.white,
@@ -309,6 +345,20 @@ class _NotificationTile extends StatelessWidget {
                         style: const TextStyle(
                             fontSize: 11, color: _textGrey),
                       ),
+                      if (isUnread) ...[
+                        const SizedBox(width: 8),
+                        IconButton(
+                          onPressed: onMarkRead,
+                          icon: const Icon(
+                            Icons.mark_email_read_rounded,
+                            size: 20,
+                            color: _accent,
+                          ),
+                          tooltip: 'Mark as read',
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                        ),
+                      ],
                     ],
                   ),
                   const SizedBox(height: 4),
@@ -339,7 +389,7 @@ class _NotificationTile extends StatelessWidget {
             ],
           ],
         ),
-      ),
-    );
-  }
-} 
+      );
+  } 
+}
+

@@ -344,30 +344,45 @@ class _FlightEventDetailScreenState extends State<FlightEventDetailScreen> {
 
     final reasonController = TextEditingController();
 
-    final result = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Cancel Flight Event'),
-        content: TextField(
-          controller: reasonController,
-          decoration: const InputDecoration(
-            labelText: 'Cancellation Reason',
-            border: OutlineInputBorder(),
+    try {
+      final reason = await showDialog<String>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Cancel Flight Event'),
+          content: TextField(
+            controller: reasonController,
+            decoration: const InputDecoration(
+              labelText: 'Cancellation Reason',
+              border: OutlineInputBorder(),
+            ),
+            maxLines: 3,
           ),
-          maxLines: 3,
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Back')),
+            ElevatedButton(
+              onPressed: () {
+                final value = reasonController.text.trim();
+                if (value.isEmpty) {
+                  ScaffoldMessenger.of(dialogContext).showSnackBar(
+                    const SnackBar(
+                      content: Text('Please enter a cancellation reason.'),
+                      backgroundColor: Colors.red,
+                    ),
+                  );
+                  return;
+                }
+                Navigator.pop(dialogContext, value);
+              },
+              style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+              child: const Text('Confirm Cancel'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Back')),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(context, reasonController.text),
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-            child: const Text('Confirm Cancel'),
-          ),
-        ],
-      ),
-    );
+      );
 
-    if (result != null && result.trim().isNotEmpty) {
+      if (reason == null || reason.isEmpty) return;
+
       try {
         final currentUser = FirebaseAuth.instance.currentUser;
         final adminId = currentUser?.uid;
@@ -384,12 +399,12 @@ class _FlightEventDetailScreenState extends State<FlightEventDetailScreen> {
           bookingId: event.bookingId,
           customerId: event.customerIds.first,
           adminId: adminId,
-          cancellationReason: result.trim(),
+          cancellationReason: reason,
         );
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Cancellation request sent for refund processing'),
+            content: Text('Cancellation request sent to customer for confirmation'),
           ),
         );
         _loadData();
@@ -397,6 +412,8 @@ class _FlightEventDetailScreenState extends State<FlightEventDetailScreen> {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
       }
+    } finally {
+      reasonController.dispose();
     }
   }
 

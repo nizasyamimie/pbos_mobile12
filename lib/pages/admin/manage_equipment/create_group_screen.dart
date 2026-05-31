@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import '../../../model/equipment_group_model.dart';
 import '../../../model/equipment_model.dart';
 import '../../../services/equipment_group_service.dart';
 import '../../../services/equipment_service.dart';
 
 class CreateGroupScreen extends StatefulWidget {
-  const CreateGroupScreen({Key? key}) : super(key: key);
+  final EquipmentGroupModel? group;
+
+  const CreateGroupScreen({Key? key, this.group}) : super(key: key);
 
   @override
   State<CreateGroupScreen> createState() => _CreateGroupScreenState();
@@ -17,6 +20,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
   final _equipmentService = EquipmentService();
   final Set<String> _selectedEquipmentIds = {};
   bool _isSaving = false;
+  bool _isDeleting = false;
 
   // ── Design tokens ──────────────────────────────────────────
   static const _indigo    = Color(0xFF1A237E);
@@ -49,6 +53,16 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
     'in use'     : Color(0xFFE3F2FD),
     'maintenance': Color(0xFFFFF3E0),
   };
+
+  @override
+  void initState() {
+    super.initState();
+    final group = widget.group;
+    if (group != null) {
+      _groupNameController.text = group.groupName;
+      _selectedEquipmentIds.addAll(group.equipmentIds);
+    }
+  }
 
   @override
   void dispose() {
@@ -312,6 +326,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
 
   // ── Save bar ──────────────────────────────────────────────
   Widget _buildSaveBar() {
+    final isBusy = _isSaving || _isDeleting;
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       decoration: BoxDecoration(
@@ -325,45 +340,76 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
           ),
         ],
       ),
-      child: SizedBox(
-        width: double.infinity,
-        height: 52,
-        child: ElevatedButton(
-          onPressed: _isSaving ? null : _saveGroup,
-          style: ElevatedButton.styleFrom(
-            backgroundColor: _accent,
-            disabledBackgroundColor: _accent.withOpacity(0.5),
-            foregroundColor: Colors.white,
-            elevation: 0,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (widget.group != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: OutlinedButton.icon(
+                  onPressed: isBusy ? null : _deleteGroup,
+                  icon: const Icon(Icons.delete_outline_rounded,
+                      size: 18, color: Color(0xFFD32F2F)),
+                  label: const Text('Delete Group',
+                      style: TextStyle(
+                        color: Color(0xFFD32F2F),
+                        fontWeight: FontWeight.w600,
+                      )),
+                  style: OutlinedButton.styleFrom(
+                    side: const BorderSide(color: Color(0xFFEF9A9A)),
+                    foregroundColor: const Color(0xFFD32F2F),
+                    backgroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          SizedBox(
+            width: double.infinity,
+            height: 52,
+            child: ElevatedButton(
+              onPressed: isBusy ? null : _saveGroup,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _accent,
+                disabledBackgroundColor: _accent.withOpacity(0.5),
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              child: isBusy
+                  ? const SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2.5, color: Colors.white),
+                    )
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.save_rounded, size: 20),
+                        const SizedBox(width: 10),
+                        Text(
+                          _selectedEquipmentIds.isEmpty
+                              ? 'Save Group'
+                              : 'Save Group (${_selectedEquipmentIds.length})',
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 0.2,
+                          ),
+                        ),
+                      ],
+                    ),
             ),
           ),
-          child: _isSaving
-              ? const SizedBox(
-                  width: 22,
-                  height: 22,
-                  child: CircularProgressIndicator(
-                      strokeWidth: 2.5, color: Colors.white),
-                )
-              : Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.save_rounded, size: 20),
-                    const SizedBox(width: 10),
-                    Text(
-                      _selectedEquipmentIds.isEmpty
-                          ? 'Save Group'
-                          : 'Save Group (${_selectedEquipmentIds.length})',
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 0.2,
-                      ),
-                    ),
-                  ],
-                ),
-        ),
+        ],
       ),
     );
   }
@@ -434,19 +480,29 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
     setState(() => _isSaving = true);
 
     try {
-      await _groupService.createGroup(
-        groupName: _groupNameController.text.trim(),
-        equipmentIds: _selectedEquipmentIds.toList(),
-      );
+      if (widget.group == null) {
+        await _groupService.createGroup(
+          groupName: _groupNameController.text.trim(),
+          equipmentIds: _selectedEquipmentIds.toList(),
+        );
+      } else {
+        await _groupService.updateGroup(
+          groupId: widget.group!.id,
+          groupName: _groupNameController.text.trim(),
+          equipmentIds: _selectedEquipmentIds.toList(),
+        );
+      }
 
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Row(children: [
-            Icon(Icons.check_circle_outline_rounded,
+          content: Row(children: [
+            const Icon(Icons.check_circle_outline_rounded,
                 color: Color(0xFF4CAF50), size: 16),
-            SizedBox(width: 8),
-            Text('Equipment group created'),
+            const SizedBox(width: 8),
+            Text(widget.group == null
+                ? 'Equipment group created'
+                : 'Equipment group updated'),
           ]),
           backgroundColor: const Color(0xFF1A1A2E),
           behavior: SnackBarBehavior.floating,
@@ -473,6 +529,76 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
       );
     } finally {
       if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
+  Future<void> _deleteGroup() async {
+    final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16)),
+            title: const Text('Delete Group',
+                style: TextStyle(fontWeight: FontWeight.w700)),
+            content: const Text(
+                'Are you sure you want to delete this equipment group?',
+                style: TextStyle(fontSize: 14)),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancel'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(context, true),
+                style: TextButton.styleFrom(
+                    foregroundColor: const Color(0xFFD32F2F)),
+                child: const Text('Delete',
+                    style: TextStyle(fontWeight: FontWeight.w600)),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+
+    if (!confirmed) return;
+
+    setState(() => _isDeleting = true);
+    try {
+      await _groupService.deleteGroup(widget.group!.id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Row(children: [
+            Icon(Icons.check_circle_outline_rounded,
+                color: Color(0xFF4CAF50), size: 16),
+            SizedBox(width: 8),
+            Text('Equipment group deleted'),
+          ]),
+          backgroundColor: const Color(0xFF1A1A2E),
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10)),
+        ),
+      );
+      Navigator.pop(context);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Row(children: [
+            const Icon(Icons.error_outline_rounded,
+                color: Color(0xFFEF5350), size: 16),
+            const SizedBox(width: 8),
+            Expanded(child: Text('Error: $e')),
+          ]),
+          backgroundColor: const Color(0xFF1A1A2E),
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10)),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isDeleting = false);
     }
   }
 }

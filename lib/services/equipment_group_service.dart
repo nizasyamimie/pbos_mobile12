@@ -24,4 +24,19 @@ class EquipmentGroupService {
       'createdAt': Timestamp.now(),
     });
   }
+
+  Future<void> updateGroup({
+    required String groupId,
+    required String groupName,
+    required List<String> equipmentIds,
+  }) async {
+    await _firestore.collection('equipment_groups').doc(groupId).update({
+      'groupName': groupName,
+      'equipmentIds': equipmentIds,
+    });
+  }
+
+  Future<void> deleteGroup(String groupId) async {
+    await _firestore.collection('equipment_groups').doc(groupId).delete();
+  }
 }

@@ -478,6 +478,38 @@ class BookingActionService {
     }
   }
 
+  /// Add bank account details to an existing cancellation action.
+  Future<void> addBankDetailsToCancellationAction({
+    required String actionId,
+    required String bankAccountDetails,
+  }) async {
+    try {
+      final actionDoc = await _firestore.collection(_collectionName).doc(actionId).get();
+      if (!actionDoc.exists) {
+        throw Exception('Booking action not found');
+      }
+
+      final action = BookingAction.fromFirestore(actionDoc);
+      if (action.actionType != BookingActionType.cancel) {
+        throw Exception('This action is not a cancellation request');
+      }
+      if (action.status != BookingActionStatus.pendingAdminReview) {
+        throw Exception('Cancellation request is not pending review');
+      }
+
+      final cancellationData = action.cancellationData!;
+      await _firestore.collection(_collectionName).doc(actionId).update({
+        'cancellationData': {
+          ...cancellationData.toJson(),
+          'bankAccountDetails': bankAccountDetails,
+        },
+        'lastModifiedAt': Timestamp.now(),
+      });
+    } catch (e) {
+      throw Exception('Failed to update cancellation bank details: $e');
+    }
+  }
+
   // ─────────────────────────────────────────────
   // ADMIN APPROVAL/REJECTION
   // ─────────────────────────────────────────────

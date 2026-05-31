@@ -141,10 +141,21 @@ class FlightsScreenState extends State<FlightsScreen>
       .where((f) => f.status == FlightStatus.reschedulePendingCustomer)
       .toList();
 
+  List<FlightEventModel> get _weatherCheckFlights => _flights
+      .where((f) => f.status == FlightStatus.weatherCheck &&
+          f.currentCancelActionId == null)
+      .toList();
+
+  List<FlightEventModel> get _adminCancellationFlights => _flights
+      .where((f) => f.currentCancelActionId != null &&
+          f.status != FlightStatus.cancelled)
+      .toList();
+
   List<FlightEventModel> get _upcomingFlights => _flights
       .where((f) =>
-          f.status == FlightStatus.approved ||
-          f.status == FlightStatus.readyForFlight)
+          (f.status == FlightStatus.approved ||
+              f.status == FlightStatus.readyForFlight) &&
+          f.currentCancelActionId == null)
       .toList();
 
   List<FlightEventModel> get _completedFlights =>
@@ -156,7 +167,10 @@ class FlightsScreenState extends State<FlightsScreen>
           .toList();
 
   int get _totalPendingCount =>
-      _pendingBookings.length + _rescheduleFlights.length;
+      _pendingBookings.length +
+      _rescheduleFlights.length +
+      _weatherCheckFlights.length +
+      _adminCancellationFlights.length;
 
   // ── Build ──────────────────────────────────────────────────
   @override
@@ -305,8 +319,9 @@ class FlightsScreenState extends State<FlightsScreen>
 
   // ── PENDING TAB ────────────────────────────────────────────
   Widget _buildPendingTab() {
-    final hasPending =
-        _pendingBookings.isNotEmpty || _rescheduleFlights.isNotEmpty;
+    final hasPending = _pendingBookings.isNotEmpty ||
+        _rescheduleFlights.isNotEmpty ||
+        _weatherCheckFlights.isNotEmpty;
 
     if (!hasPending) {
       return _buildEmpty(
@@ -325,6 +340,24 @@ class FlightsScreenState extends State<FlightsScreen>
           ..._rescheduleFlights.map((f) => Padding(
                 padding: const EdgeInsets.only(bottom: 12),
                 child: _buildRescheduleCard(f),
+              )),
+          const SizedBox(height: 16),
+        ],
+        if (_weatherCheckFlights.isNotEmpty) ...[
+          _sectionLabel('WEATHER CHECK'),
+          const SizedBox(height: 10),
+          ..._weatherCheckFlights.map((f) => Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: _buildWeatherCheckCard(f),
+              )),
+          const SizedBox(height: 16),
+        ],
+        if (_adminCancellationFlights.isNotEmpty) ...[
+          _sectionLabel('CANCELLATION PENDING'),
+          const SizedBox(height: 10),
+          ..._adminCancellationFlights.map((f) => Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: _buildAdminCancellationCard(f),
               )),
           const SizedBox(height: 16),
         ],
@@ -494,6 +527,225 @@ class FlightsScreenState extends State<FlightsScreen>
   }
 
   // ── Rejected booking card ──────────────────────────────────
+  // ── Customer pending cancellation card for admin-initiated cancel requests
+  Widget _buildAdminCancellationCard(FlightEventModel flight) {
+    return FutureBuilder<BookingAction?>(
+      future: _bookingActionService.getPendingActionForFlight(flight.id),
+      builder: (context, snapshot) {
+        final action = snapshot.data;
+        final hasBankDetails = action?.cancellationData?.bankAccountDetails?.isNotEmpty == true;
+
+        return Container(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: _red.withOpacity(0.25), width: 1.5),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.04),
+                blurRadius: 10,
+                offset: const Offset(0, 3),
+              ),
+            ],
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: _redBg,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(Icons.cancel_outlined,
+                          color: _red, size: 18),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Cancellation Requested',
+                            style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                color: _red),
+                          ),
+                          const Text(
+                            'Admin requested a cancellation. Confirm refund details.',
+                            style: TextStyle(fontSize: 11, color: _textGrey),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: _redBg,
+                        borderRadius: BorderRadius.circular(99),
+                        border: Border.all(color: _red.withOpacity(0.3)),
+                      ),
+                      child: const Text(
+                        'ACTION NEEDED',
+                        style: TextStyle(
+                          fontSize: 9,
+                          fontWeight: FontWeight.w700,
+                          color: _red,
+                          letterSpacing: 0.6,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Container(height: 1, color: _border),
+                const SizedBox(height: 12),
+                _infoRow(Icons.calendar_today_rounded,
+                    DateFormat('EEE, dd MMM yyyy').format(flight.scheduledDate)),
+                const SizedBox(height: 6),
+                _infoRow(Icons.access_time_rounded, flight.timeRange),
+                if (snapshot.connectionState == ConnectionState.waiting) ...[
+                  const SizedBox(height: 12),
+                  const LinearProgressIndicator(),
+                ] else if (action == null) ...[
+                  const SizedBox(height: 12),
+                  const Text('Cancellation details unavailable. Please refresh.',
+                      style: TextStyle(color: Colors.black87)),
+                ] else ...[
+                  if (action.cancellationData?.cancellationReason != null &&
+                      action.cancellationData!.cancellationReason.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    _infoRow(Icons.notes_rounded, action.cancellationData!.cancellationReason),
+                  ],
+                  if (hasBankDetails) ...[
+                    const SizedBox(height: 12),
+                    _infoRow(Icons.account_balance_rounded, 'Bank details submitted'),
+                    const SizedBox(height: 12),
+                    Text(
+                      'Waiting for admin review of your refund details.',
+                      style: TextStyle(color: Colors.grey.shade700, fontSize: 12),
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+                  if (!hasBankDetails) ...[
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        onPressed: () => _handleAcceptAdminCancellation(flight, action.id),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: _red,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 13),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        child: const Text('Accept Cancellation'),
+                      ),
+                    ),
+                  ],
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _handleAcceptAdminCancellation(
+      FlightEventModel flight, String actionId) async {
+    final bankAccountDetails = await _showBankDetailsDialog();
+    if (bankAccountDetails == null) return;
+
+    if (!mounted) return;
+
+    try {
+      await _bookingActionService.addBankDetailsToCancellationAction(
+        actionId: actionId,
+        bankAccountDetails: bankAccountDetails,
+      );
+
+      if (!mounted) return;
+      _showSnackbar('Bank details submitted. Awaiting admin approval.');
+    } catch (e) {
+      if (!mounted) return;
+      _showSnackbar('Failed to submit bank details: $e', isError: true);
+    }
+  }
+
+  Future<String?> _showBankDetailsDialog() async {
+    final controller = TextEditingController();
+    try {
+      return await showDialog<String>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Bank Details for Refund'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Enter your bank details so admin can process the refund.',
+                style: TextStyle(fontSize: 13, color: _textMid, height: 1.5),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: controller,
+                keyboardType: TextInputType.text,
+                textInputAction: TextInputAction.done,
+                decoration: const InputDecoration(
+                  labelText: 'Bank details for refund',
+                  hintText: 'Example: Maybank, Nur Aina, 1234567890',
+                  helperText: 'Enter bank name, account holder, and number',
+                  border: OutlineInputBorder(),
+                ),
+                minLines: 3,
+                maxLines: 3,
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Go Back'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                final details = controller.text.trim();
+                if (details.isEmpty) {
+                  ScaffoldMessenger.of(dialogContext).showSnackBar(
+                    const SnackBar(
+                      content: Text('Please enter your bank account details'),
+                      backgroundColor: Colors.red,
+                      duration: Duration(seconds: 2),
+                    ),
+                  );
+                  return;
+                }
+                Navigator.pop(dialogContext, details);
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _red,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Submit'),
+            ),
+          ],
+        ),
+      );
+    } finally {
+      controller.dispose();
+    }
+  }
+
   Widget _buildRejectedBookingCard(Booking booking) {
     final slot = _getSlot(booking.slotId);
 
@@ -831,6 +1083,128 @@ class FlightsScreenState extends State<FlightsScreen>
                           borderRadius: BorderRadius.circular(10)),
                     ),
                     child: const Text('Choose New Time',
+                        style: TextStyle(
+                            fontWeight: FontWeight.w600, fontSize: 13)),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildWeatherCheckCard(FlightEventModel flight) {
+    final fmt = DateFormat('EEE, dd MMM yyyy');
+
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE3F2FD),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(Icons.cloud_queue_rounded,
+                      color: Color(0xFF1976D2), size: 18),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Weather Check',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF1976D2),
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Your flight is pending weather confirmation',
+                        style: TextStyle(fontSize: 11, color: _textGrey),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE3F2FD),
+                    borderRadius: BorderRadius.circular(99),
+                    border: Border.all(
+                        color: const Color(0xFF1976D2).withOpacity(0.3)),
+                  ),
+                  child: const Text(
+                    'WEATHER',
+                    style: TextStyle(
+                      fontSize: 9,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF1976D2),
+                      letterSpacing: 0.8,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Container(height: 1, color: _border),
+            const SizedBox(height: 12),
+            _infoRow(Icons.calendar_today_rounded, fmt.format(flight.scheduledDate)),
+            const SizedBox(height: 6),
+            _infoRow(Icons.access_time_rounded, flight.timeRange),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => _requestReschedule(flight),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: _accent,
+                      side: const BorderSide(color: _accent),
+                      padding: const EdgeInsets.symmetric(vertical: 11),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10)),
+                    ),
+                    child: const Text('Reschedule',
+                        style: TextStyle(
+                            fontWeight: FontWeight.w600, fontSize: 13)),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => _handleCancelFlight(flight),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: _red,
+                      side: const BorderSide(color: _red),
+                      padding: const EdgeInsets.symmetric(vertical: 11),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10)),
+                    ),
+                    child: const Text('Cancel',
                         style: TextStyle(
                             fontWeight: FontWeight.w600, fontSize: 13)),
                   ),
