@@ -1,5 +1,10 @@
+import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:path_provider/path_provider.dart';
+import '../../../services/report_pdf_service.dart';
 import '../../../services/report_service.dart';
 import '../../../model/report_model.dart';
 import '../logout.dart';
@@ -13,9 +18,11 @@ class ReportsScreen extends StatefulWidget {
 
 class _ReportsScreenState extends State<ReportsScreen> {
   final ReportService _reportService = ReportService();
+  final ReportPdfService _reportPdfService = ReportPdfService();
   DateTime _selectedMonth = DateTime.now();
   ReportType _selectedReportType = ReportType.monthlyBooking;
   bool _isLoading = false;
+  bool _isExporting = false;
   dynamic _reportData;
 
   // ── Design tokens ──────────────────────────────────────────
@@ -67,6 +74,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   const SizedBox(height: 28),
                   _buildGenerateButton(),
                   if (_reportData != null) ...[
+                    const SizedBox(height: 16),
+                    _buildExportButton(),
                     const SizedBox(height: 28),
                     _divider(),
                     const SizedBox(height: 24),
@@ -333,6 +342,48 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   SizedBox(width: 10),
                   Text(
                     'Generate Report',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.2,
+                    ),
+                  ),
+                ],
+              ),
+      ),
+    );
+  }
+
+  Widget _buildExportButton() {
+    return SizedBox(
+      width: double.infinity,
+      height: 52,
+      child: ElevatedButton(
+        onPressed: _isExporting ? null : _exportReport,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: Colors.white,
+          disabledBackgroundColor: Colors.grey.shade300,
+          foregroundColor: _accent,
+          elevation: 0,
+          side: BorderSide(color: _accent.withOpacity(0.9)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+        ),
+        child: _isExporting
+            ? const SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(
+                    strokeWidth: 2.5, color: _accent),
+              )
+            : const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.picture_as_pdf_rounded, size: 20),
+                  SizedBox(width: 10),
+                  Text(
+                    'Export to PDF',
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w600,
@@ -810,6 +861,66 @@ class _ReportsScreenState extends State<ReportsScreen> {
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
+  }
+
+  Future<void> _exportReport() async {
+    if (_reportData == null) return;
+
+    setState(() => _isExporting = true);
+    try {
+      final pdfBytes = _selectedReportType == ReportType.pilotSalary
+          ? await _reportPdfService.buildPilotSalaryPdf(
+              List<PilotSalaryReport>.from(_reportData as List))
+          : await _reportPdfService.buildMonthlyReportPdf(
+              _reportData as MonthlyReport);
+
+      final fileName = _selectedReportType == ReportType.pilotSalary
+          ? 'pilot_salary_report_${_selectedMonth.year}_${_selectedMonth.month}.pdf'
+          : 'monthly_booking_report_${_selectedMonth.year}_${_selectedMonth.month}.pdf';
+
+      final savedPath = await _savePdfFile(pdfBytes, fileName);
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Row(children: [
+            const Icon(Icons.check_circle_outline_rounded,
+                color: Color(0xFF2E7D32), size: 16),
+            const SizedBox(width: 8),
+            Expanded(child: Text('Saved PDF to: $savedPath')),
+          ]),
+          backgroundColor: const Color(0xFF1A1A2E),
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10)),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Row(children: [
+            const Icon(Icons.error_outline_rounded,
+                color: Color(0xFFEF5350), size: 16),
+            const SizedBox(width: 8),
+            Expanded(child: Text('PDF save failed: $e')),
+          ]),
+          backgroundColor: const Color(0xFF1A1A2E),
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10)),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isExporting = false);
+    }
+  }
+
+  Future<String> _savePdfFile(Uint8List bytes, String fileName) async {
+    final directory = await getApplicationDocumentsDirectory();
+    final file = File('${directory.path}/$fileName');
+    await file.writeAsBytes(bytes, flush: true);
+    return file.path;
   }
 
   Future<void> _selectMonth() async {

@@ -12,7 +12,7 @@ class ReportService {
     required int month,
     required int year,
   }) async {
-    
+
     try {
       final startDate = DateTime(year, month, 1);
       final endDate   = DateTime(year, month + 1, 0, 23, 59, 59);
@@ -37,7 +37,7 @@ class ReportService {
       }
 
       // Resolve pilot names and build reports
-      const double salaryPerFlight = 100.0;
+      const double salaryPerFlight = 80.0;
       final List<PilotSalaryReport> reports = [];
 
       for (final entry in pilotFlights.entries) {

@@ -7,6 +7,9 @@ class SafetyDecisionTree {
     required int humidity,
   }) {
     // 1. Check wind speed (paragliding limits)
+    if (windSpeed < 3) {
+      return false; // Wind too weak for safe launch
+    }
     if (windSpeed > 25) {
       return false; // Too windy for safe paragliding
     }
@@ -17,24 +20,27 @@ class SafetyDecisionTree {
     }
     
     // 3. Check weather conditions
-    final dangerousConditions = [
-      'Thunderstorm',
-      'Heavy Rain',
-      'Squall',
-      'Tornado',
-      'Hurricane',
-      'Storm',
-    ];
-    
-    if (dangerousConditions.contains(condition)) {
-      return false;
-    }
-    
-    // 4. Check for rain/snow in condition description
+    // Use keyword matching (case-insensitive) because API returns variants
     final lowerCondition = condition.toLowerCase();
-    if (lowerCondition.contains('heavy') && 
-        (lowerCondition.contains('rain') || lowerCondition.contains('snow'))) {
-      return false;
+    final dangerousKeywords = [
+      'thunderstorm',
+      'squall',
+      'tornado',
+      'hurricane',
+      'storm',
+      'rain',
+      'drizzle',
+      'snow',
+      'sleet',
+      'hail',
+      'fog',
+      'mist',
+      'smoke',
+      'haze',
+    ];
+
+    for (var kw in dangerousKeywords) {
+      if (lowerCondition.contains(kw)) return false;
     }
     
     // 5. Optional: Check humidity (fog/mist risk)
@@ -59,9 +65,10 @@ class SafetyDecisionTree {
       return 'Poor visibility ($visibility meters)';
     }
     
-    final dangerousConditions = ['Thunderstorm', 'Heavy Rain', 'Squall', 'Tornado'];
-    if (dangerousConditions.contains(condition)) {
-      return 'Dangerous weather: $condition';
+    final lowerCondition = condition.toLowerCase();
+    final dangerousKeywords = ['thunderstorm', 'squall', 'tornado', 'hurricane', 'storm', 'rain', 'drizzle', 'snow', 'fog', 'mist', 'hail'];
+    for (var kw in dangerousKeywords) {
+      if (lowerCondition.contains(kw)) return 'Dangerous weather: $condition';
     }
     
     return 'Conditions are suitable for flying';
