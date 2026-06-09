@@ -54,7 +54,6 @@ class Booking {
       'createdAt': createdAt,
       'approvedAt': approvedAt,
       'approvedBy': approvedBy,
-      'barcodeUrl': barcodeUrl,
       'rejectionReason': rejectionReason,
     };
   }

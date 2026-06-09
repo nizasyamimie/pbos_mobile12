@@ -5,7 +5,7 @@ enum FlightStatus {
   weatherCheck,
   weatherUnsafe,
   readyForAssignment,
-  readyForFlight,              // ← pilot + equipment assigned, awaiting admin confirmation
+  readyForFlight, // ← pilot + equipment assigned, awaiting admin confirmation
   reschedulePendingCustomer,
   rescheduleRejected,
   approved,
@@ -15,10 +15,7 @@ enum FlightStatus {
   completed,
 }
 
-enum SafetyStatus {
-  safe,
-  notSafe,
-}
+enum SafetyStatus { safe, notSafe }
 
 class FlightEventModel {
   final String id;
@@ -43,6 +40,7 @@ class FlightEventModel {
   final String? notes;
   final String? currentRescheduleActionId;
   final String? currentCancelActionId;
+  final String? cancellationStatus;
   final double? refundApprovedAmount;
   final String? refundStatus;
   final Timestamp? refundProcessedAt;
@@ -68,6 +66,7 @@ class FlightEventModel {
     this.notes,
     this.currentRescheduleActionId,
     this.currentCancelActionId,
+    this.cancellationStatus,
     this.refundApprovedAmount,
     this.refundStatus,
     this.refundProcessedAt,
@@ -77,11 +76,11 @@ class FlightEventModel {
   });
 
   // ── Convenience getters ──────────────────────
-  bool get isApproved        => status == FlightStatus.approved;
-  bool get isReadyForFlight  => status == FlightStatus.readyForFlight;
-  bool get isSafe            => safetyStatus == SafetyStatus.safe;
-  bool get hasPilot          => assignedPilotId != null && assignedPilotId!.isNotEmpty;
-  bool get hasEquipment      => assignedEquipmentIds.isNotEmpty;
+  bool get isApproved => status == FlightStatus.approved;
+  bool get isReadyForFlight => status == FlightStatus.readyForFlight;
+  bool get isSafe => safetyStatus == SafetyStatus.safe;
+  bool get hasPilot => assignedPilotId != null && assignedPilotId!.isNotEmpty;
+  bool get hasEquipment => assignedEquipmentIds.isNotEmpty;
   bool get isPendingCustomerResponse =>
       status == FlightStatus.reschedulePendingCustomer;
 
@@ -99,12 +98,14 @@ class FlightEventModel {
       'safetyChecks': safetyChecks,
       'status': status.name,
       'rescheduleReason': rescheduleReason,
-      'originalDate':
-          originalDate != null ? Timestamp.fromDate(originalDate!) : null,
+      'originalDate': originalDate != null
+          ? Timestamp.fromDate(originalDate!)
+          : null,
       'cancelReason': cancelReason,
       'notes': notes,
       'currentRescheduleActionId': currentRescheduleActionId,
       'currentCancelActionId': currentCancelActionId,
+      'cancellationStatus': cancellationStatus,
       'refundApprovedAmount': refundApprovedAmount,
       'refundStatus': refundStatus,
       'refundProcessedAt': refundProcessedAt,
@@ -115,7 +116,8 @@ class FlightEventModel {
   }
 
   factory FlightEventModel.fromFirestore(
-      DocumentSnapshot<Map<String, dynamic>> doc) {
+    DocumentSnapshot<Map<String, dynamic>> doc,
+  ) {
     final data = doc.data() ?? {};
 
     // ── status ───────────────────────────────────
@@ -150,8 +152,9 @@ class FlightEventModel {
       timeRange: data['timeRange'] ?? '',
       customerIds: List<String>.from(data['customerIds'] ?? []),
       assignedPilotId: data['assignedPilotId'] as String?,
-      assignedEquipmentIds:
-          List<String>.from(data['assignedEquipmentIds'] ?? []),
+      assignedEquipmentIds: List<String>.from(
+        data['assignedEquipmentIds'] ?? [],
+      ),
       safetyStatus: safetyStatus,
       safetyChecks: data['safetyChecks'] != null
           ? Map<String, bool>.from(data['safetyChecks'])
@@ -163,8 +166,8 @@ class FlightEventModel {
       notes: data['notes'] as String?,
       currentRescheduleActionId: data['currentRescheduleActionId'] as String?,
       currentCancelActionId: data['currentCancelActionId'] as String?,
-      refundApprovedAmount:
-          (data['refundApprovedAmount'] as num?)?.toDouble(),
+      cancellationStatus: data['cancellationStatus'] as String?,
+      refundApprovedAmount: (data['refundApprovedAmount'] as num?)?.toDouble(),
       refundStatus: data['refundStatus'] as String?,
       refundProcessedAt: data['refundProcessedAt'] as Timestamp?,
       createdAt: data['createdAt'] as Timestamp? ?? Timestamp.now(),
@@ -191,6 +194,7 @@ class FlightEventModel {
     String? notes,
     String? currentRescheduleActionId,
     String? currentCancelActionId,
+    String? cancellationStatus,
     double? refundApprovedAmount,
     String? refundStatus,
     Timestamp? refundProcessedAt,
@@ -215,8 +219,11 @@ class FlightEventModel {
       originalDate: originalDate ?? this.originalDate,
       cancelReason: cancelReason ?? this.cancelReason,
       notes: notes ?? this.notes,
-      currentRescheduleActionId: currentRescheduleActionId ?? this.currentRescheduleActionId,
-      currentCancelActionId: currentCancelActionId ?? this.currentCancelActionId,
+      currentRescheduleActionId:
+          currentRescheduleActionId ?? this.currentRescheduleActionId,
+      currentCancelActionId:
+          currentCancelActionId ?? this.currentCancelActionId,
+      cancellationStatus: cancellationStatus ?? this.cancellationStatus,
       refundApprovedAmount: refundApprovedAmount ?? this.refundApprovedAmount,
       refundStatus: refundStatus ?? this.refundStatus,
       refundProcessedAt: refundProcessedAt ?? this.refundProcessedAt,

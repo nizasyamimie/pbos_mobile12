@@ -124,9 +124,7 @@ class BookingActionService {
         originalFlightDate: Timestamp.fromDate(flight.scheduledDate),
         hoursBeforeFlight: hoursBeforeFlight,
         isValidByBusinessRules: isValid,
-        validationErrors: errors.isEmpty ? null : errors,
         rescheduleData: rescheduleData,
-        lastModifiedAt: Timestamp.now(),
       );
 
       await actionRef.set(action.toJson());
@@ -208,14 +206,10 @@ class BookingActionService {
         status: BookingActionStatus.approved,
         submittedAt: Timestamp.now(),
         requestedBy: adminId,
-        adminApprovedAt: Timestamp.now(),
-        adminApprovedBy: adminId,
         originalFlightDate: requestedNewDate,
         hoursBeforeFlight: hoursBeforeFlight,
         isValidByBusinessRules: isValid,
-        validationErrors: errors.isEmpty ? null : errors,
         rescheduleData: rescheduleData,
-        lastModifiedAt: Timestamp.now(),
       );
 
       await actionRef.set(action.toJson());
@@ -242,6 +236,7 @@ class BookingActionService {
   Future<RefundCalculated> calculateRefund({
     required String flightEventId,
     bool isRescheduleRejection = false,
+    bool isAdminCancellation = false,
   }) async {
     try {
       final flightDoc = await _firestore
@@ -269,9 +264,13 @@ class BookingActionService {
       final isRescheduleRejectedStatus =
           flight.status == FlightStatus.rescheduleRejected;
 
-      if (isRescheduleRejection || isRescheduleRejectedStatus) {
+      if (isRescheduleRejection ||
+          isRescheduleRejectedStatus ||
+          isAdminCancellation) {
         refundPercentage = 100;
-        refundReason = 'Full refund: Reschedule rejection';
+        refundReason = isAdminCancellation
+            ? 'Full refund: Admin cancellation'
+            : 'Full refund: Reschedule rejection';
       } else if (hoursBeforeFlight >= 48) {
         refundPercentage = 85;
         refundReason = '≥48 hours: 85%';
@@ -350,7 +349,8 @@ class BookingActionService {
 
       if (pendingCancel.docs.isNotEmpty) {
         throw Exception(
-            'You already have a pending cancellation for this booking');
+          'You already have a pending cancellation for this booking',
+        );
       }
 
       final now = DateTime.now();
@@ -371,19 +371,24 @@ class BookingActionService {
         actionType: BookingActionType.cancel,
         createdAt: Timestamp.now(),
         status: BookingActionStatus.pendingAdminReview,
+        cancellationStatus: bankAccountDetails?.trim().isNotEmpty == true
+            ? CancellationStatus.bankDetailsSubmitted
+            : CancellationStatus.cancelRequested,
         submittedAt: Timestamp.now(),
         requestedBy: customerId,
         originalFlightDate: Timestamp.fromDate(flight.scheduledDate),
         hoursBeforeFlight: hoursBeforeFlight,
         isValidByBusinessRules: refundCalculated.isRefundable,
         cancellationData: cancellationData,
-        lastModifiedAt: Timestamp.now(),
       );
 
       await actionRef.set(action.toJson());
 
       await _firestore.collection('flight_events').doc(flightEventId).update({
         'currentCancelActionId': actionRef.id,
+        'cancellationStatus': bankAccountDetails?.trim().isNotEmpty == true
+            ? CancellationStatus.bankDetailsSubmitted.wireValue
+            : CancellationStatus.cancelRequested.wireValue,
       });
 
       return actionRef.id;
@@ -431,6 +436,7 @@ class BookingActionService {
 
       final refundCalculated = await calculateRefund(
         flightEventId: flightEventId,
+        isAdminCancellation: true,
       );
 
       final now = DateTime.now();
@@ -451,25 +457,27 @@ class BookingActionService {
         actionType: BookingActionType.cancel,
         createdAt: Timestamp.now(),
         status: BookingActionStatus.pendingAdminReview,
+        cancellationStatus: bankAccountDetails?.trim().isNotEmpty == true
+            ? CancellationStatus.bankDetailsSubmitted
+            : CancellationStatus.bankDetailsPending,
         submittedAt: Timestamp.now(),
         requestedBy: adminId,
         originalFlightDate: Timestamp.fromDate(flight.scheduledDate),
         hoursBeforeFlight: hoursBeforeFlight,
         isValidByBusinessRules: true,
         cancellationData: cancellationData,
-        lastModifiedAt: Timestamp.now(),
       );
 
       final batch = _firestore.batch();
       batch.set(actionRef, action.toJson());
-      batch.update(
-        _firestore.collection('flight_events').doc(flightEventId),
-        {
-          'currentCancelActionId': actionRef.id,
-          'cancelReason': cancellationReason,
-          'updatedAt': FieldValue.serverTimestamp(),
-        },
-      );
+      batch.update(_firestore.collection('flight_events').doc(flightEventId), {
+        'currentCancelActionId': actionRef.id,
+        'cancellationStatus': bankAccountDetails?.trim().isNotEmpty == true
+            ? CancellationStatus.bankDetailsSubmitted.wireValue
+            : CancellationStatus.bankDetailsPending.wireValue,
+        'cancelReason': cancellationReason,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
       await batch.commit();
 
       return actionRef.id;
@@ -484,7 +492,10 @@ class BookingActionService {
     required String bankAccountDetails,
   }) async {
     try {
-      final actionDoc = await _firestore.collection(_collectionName).doc(actionId).get();
+      final actionDoc = await _firestore
+          .collection(_collectionName)
+          .doc(actionId)
+          .get();
       if (!actionDoc.exists) {
         throw Exception('Booking action not found');
       }
@@ -498,13 +509,27 @@ class BookingActionService {
       }
 
       final cancellationData = action.cancellationData!;
-      await _firestore.collection(_collectionName).doc(actionId).update({
+      final batch = _firestore.batch();
+      final actionRef = _firestore.collection(_collectionName).doc(actionId);
+      final flightRef = _firestore
+          .collection('flight_events')
+          .doc(action.flightEventId);
+
+      batch.update(actionRef, {
+        'cancellationStatus': CancellationStatus.bankDetailsSubmitted.wireValue,
         'cancellationData': {
           ...cancellationData.toJson(),
           'bankAccountDetails': bankAccountDetails,
         },
         'lastModifiedAt': Timestamp.now(),
       });
+
+      batch.update(flightRef, {
+        'cancellationStatus': CancellationStatus.bankDetailsSubmitted.wireValue,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+      await batch.commit();
     } catch (e) {
       throw Exception('Failed to update cancellation bank details: $e');
     }
@@ -586,11 +611,11 @@ class BookingActionService {
           .collection('flight_events')
           .doc(action.flightEventId)
           .update({
-        'currentRescheduleActionId': FieldValue.delete(),
-        'rescheduleReason': FieldValue.delete(),
-        'status': FlightStatus.readyForFlight.name,
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
+            'currentRescheduleActionId': FieldValue.delete(),
+            'rescheduleReason': FieldValue.delete(),
+            'status': FlightStatus.readyForFlight.name,
+            'updatedAt': FieldValue.serverTimestamp(),
+          });
     } catch (e) {
       throw Exception('Failed to reject reschedule: $e');
     }
@@ -638,6 +663,7 @@ class BookingActionService {
         'status': 'approved',
         'adminApprovedAt': Timestamp.now(),
         'adminApprovedBy': adminId,
+        'cancellationStatus': CancellationStatus.refundProcessing.wireValue,
         'cancellationData': {
           ...cancellationData.toJson(),
           'refundApproved': refundApproved.toJson(),
@@ -649,12 +675,13 @@ class BookingActionService {
           .collection('flight_events')
           .doc(action.flightEventId)
           .update({
-        'status': FlightStatus.cancelled.name,
-        'currentCancelActionId': FieldValue.delete(),
-        'refundApprovedAmount': approvedRefundAmount,
-        'refundStatus': 'approved',
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
+            'status': FlightStatus.cancelled.name,
+            'currentCancelActionId': FieldValue.delete(),
+            'cancellationStatus': CancellationStatus.refundProcessing.wireValue,
+            'refundApprovedAmount': approvedRefundAmount,
+            'refundStatus': 'approved',
+            'updatedAt': FieldValue.serverTimestamp(),
+          });
 
       await _firestore.collection('bookings').doc(action.bookingId).update({
         'status': 'cancelled',
@@ -710,10 +737,86 @@ class BookingActionService {
           .collection('flight_events')
           .doc(action.flightEventId)
           .update({
-        'currentCancelActionId': FieldValue.delete(),
-      });
+            'currentCancelActionId': FieldValue.delete(),
+            'cancellationStatus': FieldValue.delete(),
+          });
     } catch (e) {
       throw Exception('Failed to reject cancellation: $e');
+    }
+  }
+
+  /// Customer accepts an admin-initiated cancellation and finalizes the full refund.
+  Future<void> acceptAdminCancellation({
+    required String actionId,
+    required String customerId,
+  }) async {
+    try {
+      final actionDoc = await _firestore
+          .collection(_collectionName)
+          .doc(actionId)
+          .get();
+
+      if (!actionDoc.exists) {
+        throw Exception('Booking action not found');
+      }
+
+      final action = BookingAction.fromFirestore(actionDoc);
+      if (action.actionType != BookingActionType.cancel) {
+        throw Exception('This action is not a cancellation request');
+      }
+      if (action.status != BookingActionStatus.pendingAdminReview) {
+        throw Exception('Cancellation request is not pending review');
+      }
+      if (action.customerId != customerId) {
+        throw Exception('You are not authorized to accept this cancellation');
+      }
+
+      final cancellationData = action.cancellationData!;
+      final refundApproved = RefundApproved(
+        approvedAt: Timestamp.now(),
+        approvedBy: customerId,
+        approvedAmount: cancellationData.refundCalculated.estimatedRefundAmount,
+        adminNotes: 'Customer accepted admin cancellation',
+        refundMethod: 'automatic',
+        status: RefundStatus.approved,
+      );
+
+      final batch = _firestore.batch();
+      final actionRef = _firestore.collection(_collectionName).doc(actionId);
+      final flightRef = _firestore
+          .collection('flight_events')
+          .doc(action.flightEventId);
+      final bookingRef = _firestore
+          .collection('bookings')
+          .doc(action.bookingId);
+
+      batch.update(actionRef, {
+        'status': BookingActionStatus.executed.name,
+        'cancellationStatus': CancellationStatus.refundProcessing.wireValue,
+        'executedAt': Timestamp.now(),
+        'cancellationData': {
+          ...cancellationData.toJson(),
+          'refundApproved': refundApproved.toJson(),
+          'bookingMarkedCancelledAt': Timestamp.now(),
+        },
+        'lastModifiedAt': Timestamp.now(),
+      });
+
+      batch.update(flightRef, {
+        'status': FlightStatus.cancelled.name,
+        'currentCancelActionId': FieldValue.delete(),
+        'cancellationStatus': CancellationStatus.refundProcessing.wireValue,
+        'refundApprovedAmount': refundApproved.approvedAmount,
+        'refundStatus': 'approved',
+        'refundProcessedAt': Timestamp.now(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+      batch.update(bookingRef, {'status': 'cancelled'});
+
+      await batch.commit();
+    } catch (e) {
+      throw Exception('Failed to accept admin cancellation: $e');
     }
   }
 
@@ -723,9 +826,7 @@ class BookingActionService {
 
   /// Execute approved reschedule
   /// Called by: Scheduled job or trigger after admin approval
-  Future<void> executeApprovedReschedule({
-    required String actionId,
-  }) async {
+  Future<void> executeApprovedReschedule({required String actionId}) async {
     try {
       final actionDoc = await _firestore
           .collection(_collectionName)
@@ -774,10 +875,10 @@ class BookingActionService {
           .collection('flight_events')
           .doc(action.flightEventId)
           .update({
-        'status': 'rescheduled',
-        'currentRescheduleActionId': FieldValue.delete(),
-        'updatedAt': Timestamp.now(),
-      });
+            'status': 'rescheduled',
+            'currentRescheduleActionId': FieldValue.delete(),
+            'updatedAt': Timestamp.now(),
+          });
 
       await _firestore.collection(_collectionName).doc(actionId).update({
         'status': 'executed',
@@ -796,9 +897,7 @@ class BookingActionService {
 
   /// Execute approved cancellation
   /// Called by: Scheduled job or trigger after admin approval
-  Future<void> executeApprovedCancellation({
-    required String actionId,
-  }) async {
+  Future<void> executeApprovedCancellation({required String actionId}) async {
     try {
       final actionDoc = await _firestore
           .collection(_collectionName)
@@ -826,13 +925,14 @@ class BookingActionService {
           .collection('flight_events')
           .doc(action.flightEventId)
           .update({
-        'status': 'cancelled',
-        'currentCancelActionId': FieldValue.delete(),
-        'refundApprovedAmount': refundApproved.approvedAmount,
-        'refundStatus': 'approved',
-        'refundProcessedAt': Timestamp.now(),
-        'updatedAt': Timestamp.now(),
-      });
+            'status': 'cancelled',
+            'currentCancelActionId': FieldValue.delete(),
+            'cancellationStatus': CancellationStatus.refunded.wireValue,
+            'refundApprovedAmount': refundApproved.approvedAmount,
+            'refundStatus': 'approved',
+            'refundProcessedAt': Timestamp.now(),
+            'updatedAt': Timestamp.now(),
+          });
 
       await _firestore.collection('bookings').doc(action.bookingId).update({
         'status': 'cancelled',
@@ -840,6 +940,7 @@ class BookingActionService {
 
       await _firestore.collection(_collectionName).doc(actionId).update({
         'status': 'executed',
+        'cancellationStatus': CancellationStatus.refunded.wireValue,
         'executedAt': Timestamp.now(),
         'cancellationData': {
           ...cancellationData.toJson(),
@@ -880,9 +981,11 @@ class BookingActionService {
         .where('status', isEqualTo: 'pendingAdminReview')
         .orderBy('submittedAt', descending: true)
         .snapshots()
-        .map((snapshot) => snapshot.docs
-            .map((doc) => BookingAction.fromFirestore(doc))
-            .toList());
+        .map(
+          (snapshot) => snapshot.docs
+              .map((doc) => BookingAction.fromFirestore(doc))
+              .toList(),
+        );
   }
 
   /// Get booking actions for a specific booking (customer view)
@@ -936,8 +1039,7 @@ class BookingActionService {
   }
 
   /// Get pending action for a specific flight event
-  Future<BookingAction?> getPendingActionForFlight(
-      String flightEventId) async {
+  Future<BookingAction?> getPendingActionForFlight(String flightEventId) async {
     try {
       final snapshot = await _firestore
           .collection(_collectionName)
@@ -956,7 +1058,8 @@ class BookingActionService {
 
   /// Get most recent reschedule action for a flight event
   Future<BookingAction?> getCurrentRescheduleAction(
-      String flightEventId) async {
+    String flightEventId,
+  ) async {
     try {
       final snapshot = await _firestore
           .collection(_collectionName)
@@ -972,4 +1075,4 @@ class BookingActionService {
       throw Exception('Failed to fetch current reschedule action: $e');
     }
   }
-} 
+}

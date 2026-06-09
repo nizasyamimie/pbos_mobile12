@@ -1,8 +1,53 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 enum BookingActionType { reschedule, cancel }
+
 enum BookingActionStatus { pendingAdminReview, approved, rejected, executed }
+
 enum RefundStatus { pending, approved, rejected, processed, completed }
+
+enum CancellationStatus {
+  cancelRequested,
+  cancellationApproved,
+  bankDetailsPending,
+  bankDetailsSubmitted,
+  refundProcessing,
+  refunded,
+  cancelled,
+}
+
+extension CancellationStatusWireValue on CancellationStatus {
+  String get wireValue {
+    switch (this) {
+      case CancellationStatus.cancelRequested:
+        return 'cancel_requested';
+      case CancellationStatus.cancellationApproved:
+        return 'cancellation_approved';
+      case CancellationStatus.bankDetailsPending:
+        return 'bank_details_pending';
+      case CancellationStatus.bankDetailsSubmitted:
+        return 'bank_details_submitted';
+      case CancellationStatus.refundProcessing:
+        return 'refund_processing';
+      case CancellationStatus.refunded:
+        return 'refunded';
+      case CancellationStatus.cancelled:
+        return 'cancelled';
+    }
+  }
+}
+
+CancellationStatus? cancellationStatusFromWireValue(String? value) {
+  if (value == null || value.isEmpty) return null;
+
+  for (final status in CancellationStatus.values) {
+    if (status.wireValue == value || status.name == value) {
+      return status;
+    }
+  }
+
+  return null;
+}
 
 class BookingAction {
   final String id;
@@ -14,29 +59,20 @@ class BookingAction {
 
   // Status tracking
   final BookingActionStatus status;
+  final CancellationStatus? cancellationStatus;
   final Timestamp submittedAt;
   final String requestedBy;
-  final Timestamp? adminApprovedAt;
-  final String? adminApprovedBy;
-  final Timestamp? adminRejectedAt;
-  final String? adminRejectedBy;
-  final String? adminRejectionReason;
-  final String? adminNotes;
-  final Timestamp? executedAt;
 
   // Common validation
   final Timestamp originalFlightDate;
   final int hoursBeforeFlight;
   final bool isValidByBusinessRules;
-  final List<String>? validationErrors;
 
   // Reschedule data (conditional)
   final RescheduleData? rescheduleData;
 
   // Cancellation data (conditional)
   final CancellationData? cancellationData;
-
-  final Timestamp lastModifiedAt;
 
   BookingAction({
     required this.id,
@@ -46,25 +82,18 @@ class BookingAction {
     required this.actionType,
     required this.createdAt,
     required this.status,
+    this.cancellationStatus,
     required this.submittedAt,
     required this.requestedBy,
-    this.adminApprovedAt,
-    this.adminApprovedBy,
-    this.adminRejectedAt,
-    this.adminRejectedBy,
-    this.adminRejectionReason,
-    this.adminNotes,
-    this.executedAt,
     required this.originalFlightDate,
     required this.hoursBeforeFlight,
     required this.isValidByBusinessRules,
-    this.validationErrors,
     this.rescheduleData,
     this.cancellationData,
-    required this.lastModifiedAt,
   });
 
-  bool get isPendingApproval => status == BookingActionStatus.pendingAdminReview;
+  bool get isPendingApproval =>
+      status == BookingActionStatus.pendingAdminReview;
   bool get isApproved => status == BookingActionStatus.approved;
   bool get isRejected => status == BookingActionStatus.rejected;
   bool get isExecuted => status == BookingActionStatus.executed;
@@ -78,64 +107,88 @@ class BookingAction {
       'actionType': actionType.name,
       'createdAt': createdAt,
       'status': status.name,
+      'cancellationStatus': cancellationStatus?.wireValue,
       'submittedAt': submittedAt,
       'requestedBy': requestedBy,
-      'adminApprovedAt': adminApprovedAt,
-      'adminApprovedBy': adminApprovedBy,
-      'adminRejectedAt': adminRejectedAt,
-      'adminRejectedBy': adminRejectedBy,
-      'adminRejectionReason': adminRejectionReason,
-      'adminNotes': adminNotes,
-      'executedAt': executedAt,
       'originalFlightDate': originalFlightDate,
       'hoursBeforeFlight': hoursBeforeFlight,
       'isValidByBusinessRules': isValidByBusinessRules,
-      'validationErrors': validationErrors,
       'rescheduleData': rescheduleData?.toJson(),
       'cancellationData': cancellationData?.toJson(),
-      'lastModifiedAt': lastModifiedAt,
     };
   }
 
-  factory BookingAction.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
+  factory BookingAction.fromFirestore(
+    DocumentSnapshot<Map<String, dynamic>> doc,
+  ) {
     final data = doc.data() ?? {};
+    final actionType = BookingActionType.values.firstWhere(
+      (e) => e.name == data['actionType'],
+      orElse: () => BookingActionType.cancel,
+    );
+    final status = BookingActionStatus.values.firstWhere(
+      (e) => e.name == data['status'],
+      orElse: () => BookingActionStatus.pendingAdminReview,
+    );
+    final cancellationData = data['cancellationData'] != null
+        ? CancellationData.fromJson(
+            Map<String, dynamic>.from(data['cancellationData'] as Map),
+          )
+        : null;
+    final cancellationStatus = actionType == BookingActionType.cancel
+        ? cancellationStatusFromWireValue(
+                data['cancellationStatus'] as String?,
+              ) ??
+              _inferCancellationStatus(status, cancellationData)
+        : null;
+
     return BookingAction(
       id: doc.id,
       bookingId: data['bookingId'] ?? '',
       flightEventId: data['flightEventId'] ?? '',
       customerId: data['customerId'] ?? '',
-      actionType: BookingActionType.values.firstWhere(
-        (e) => e.name == data['actionType'],
-        orElse: () => BookingActionType.cancel,
-      ),
+      actionType: actionType,
       createdAt: data['createdAt'] as Timestamp? ?? Timestamp.now(),
-      status: BookingActionStatus.values.firstWhere(
-        (e) => e.name == data['status'],
-        orElse: () => BookingActionStatus.pendingAdminReview,
-      ),
+      status: status,
+      cancellationStatus: cancellationStatus,
       submittedAt: data['submittedAt'] as Timestamp? ?? Timestamp.now(),
       requestedBy: data['requestedBy'] ?? '',
-      adminApprovedAt: data['adminApprovedAt'] as Timestamp?,
-      adminApprovedBy: data['adminApprovedBy'],
-      adminRejectedAt: data['adminRejectedAt'] as Timestamp?,
-      adminRejectedBy: data['adminRejectedBy'],
-      adminRejectionReason: data['adminRejectionReason'],
-      adminNotes: data['adminNotes'],
-      executedAt: data['executedAt'] as Timestamp?,
-      originalFlightDate: data['originalFlightDate'] as Timestamp? ?? Timestamp.now(),
+      originalFlightDate:
+          data['originalFlightDate'] as Timestamp? ?? Timestamp.now(),
       hoursBeforeFlight: data['hoursBeforeFlight'] ?? 0,
       isValidByBusinessRules: data['isValidByBusinessRules'] ?? false,
-      validationErrors: List<String>.from(data['validationErrors'] ?? []),
       rescheduleData: data['rescheduleData'] != null
           ? RescheduleData.fromJson(
-              Map<String, dynamic>.from(data['rescheduleData'] as Map))
+              Map<String, dynamic>.from(data['rescheduleData'] as Map),
+            )
           : null,
-      cancellationData: data['cancellationData'] != null
-          ? CancellationData.fromJson(
-              Map<String, dynamic>.from(data['cancellationData'] as Map))
-          : null,
-      lastModifiedAt: data['lastModifiedAt'] as Timestamp? ?? Timestamp.now(),
+      cancellationData: cancellationData,
     );
+  }
+
+  static CancellationStatus _inferCancellationStatus(
+    BookingActionStatus status,
+    CancellationData? cancellationData,
+  ) {
+    final bankDetails = cancellationData?.bankAccountDetails?.trim();
+    final hasBankDetails = bankDetails != null && bankDetails.isNotEmpty;
+    final refundStatus = cancellationData?.refundApproved?.status;
+
+    if (refundStatus == RefundStatus.completed) {
+      return CancellationStatus.refunded;
+    }
+    if (refundStatus == RefundStatus.processed) {
+      return CancellationStatus.refundProcessing;
+    }
+    if (status == BookingActionStatus.executed) {
+      return CancellationStatus.cancelled;
+    }
+    if (status == BookingActionStatus.approved) {
+      return CancellationStatus.cancellationApproved;
+    }
+    if (hasBankDetails) return CancellationStatus.bankDetailsSubmitted;
+
+    return CancellationStatus.bankDetailsPending;
   }
 }
 
@@ -169,16 +222,13 @@ class RescheduleData {
       'rescheduleReason': rescheduleReason,
       'rescheduleCount': rescheduleCount,
       'isWithinRescheduleLimit': isWithinRescheduleLimit,
-      'approvedNewDate': approvedNewDate,
-      'approvedTimeSlot': approvedTimeSlot,
-      'newFlightEventId': newFlightEventId,
-      'oldFlightEventId': oldFlightEventId,
     };
   }
 
   factory RescheduleData.fromJson(Map<String, dynamic> json) {
     return RescheduleData(
-      requestedNewDate: json['requestedNewDate'] as Timestamp? ?? Timestamp.now(),
+      requestedNewDate:
+          json['requestedNewDate'] as Timestamp? ?? Timestamp.now(),
       requestedTimeSlot: json['requestedTimeSlot'] ?? '',
       rescheduleReason: json['rescheduleReason'] ?? '',
       rescheduleCount: json['rescheduleCount'] ?? 0,
@@ -228,11 +278,13 @@ class CancellationData {
       ),
       refundApproved: json['refundApproved'] != null
           ? RefundApproved.fromJson(
-              Map<String, dynamic>.from(json['refundApproved'] as Map))
+              Map<String, dynamic>.from(json['refundApproved'] as Map),
+            )
           : null,
       refundRejected: json['refundRejected'] != null
           ? RefundRejected.fromJson(
-              Map<String, dynamic>.from(json['refundRejected'] as Map))
+              Map<String, dynamic>.from(json['refundRejected'] as Map),
+            )
           : null,
       bookingMarkedCancelledAt: json['bookingMarkedCancelledAt'] as Timestamp?,
     );
