@@ -192,11 +192,14 @@ class _LoginScreenState extends State<LoginScreen>
                                 ),
                               ],
                             ),
-                            child: const Icon(
-                              Icons.paragliding_rounded,
-                              color: Colors.white,
-                              size: 40,
-                            ),
+                            child: ClipOval(                        
+                              child: Image.asset(
+                                  'assets/images/logovalley2sky.jpg',       
+                                   width: 78,
+                                   height: 78,
+                                    fit: BoxFit.cover,
+                                  ),
+                                ),
                           ),
 
                           SizedBox(height: size.height * 0.025),
@@ -323,7 +326,7 @@ class _LoginScreenState extends State<LoginScreen>
                                                 vertical: 8, horizontal: 2),
                                           ),
                                           child: Text(
-                                            'Forgot password?',
+                                            '',
                                             style: GoogleFonts.poppins(
                                               fontSize: 12,
                                               color: const Color(0xFF4FC3F7),
