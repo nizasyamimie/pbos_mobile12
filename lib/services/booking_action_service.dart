@@ -5,6 +5,7 @@ import '../model/flight_event_model.dart';
 class BookingActionService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   static const String _collectionName = 'booking_actions';
+  static const int _maxRescheduleCount = 2;
 
   // ─────────────────────────────────────────────
   // RESCHEDULE OPERATIONS
@@ -52,6 +53,17 @@ class BookingActionService {
 
       if (pendingReschedule.docs.isNotEmpty) {
         errors.add('You already have a pending reschedule for this booking');
+      }
+
+      final executedReschedules = await _firestore
+          .collection(_collectionName)
+          .where('bookingId', isEqualTo: flight.bookingId)
+          .where('actionType', isEqualTo: 'reschedule')
+          .where('status', isEqualTo: 'executed')
+          .get();
+
+      if (executedReschedules.docs.length >= _maxRescheduleCount) {
+        errors.add('Reschedule limit reached. You may only reschedule up to $_maxRescheduleCount times.');
       }
 
       if (requestedNewDate.toDate().isBefore(now)) {
@@ -108,7 +120,7 @@ class BookingActionService {
         requestedTimeSlot: requestedTimeSlot,
         rescheduleReason: rescheduleReason,
         rescheduleCount: previousReschedules.docs.length + 1,
-        isWithinRescheduleLimit: previousReschedules.docs.length < 1,
+        isWithinRescheduleLimit: previousReschedules.docs.length < _maxRescheduleCount,
       );
 
       final action = BookingAction(
@@ -124,6 +136,7 @@ class BookingActionService {
         originalFlightDate: Timestamp.fromDate(flight.scheduledDate),
         hoursBeforeFlight: hoursBeforeFlight,
         isValidByBusinessRules: isValid,
+        previousStatus: flight.status,
         rescheduleData: rescheduleData,
       );
 
@@ -132,6 +145,7 @@ class BookingActionService {
       await _firestore.collection('flight_events').doc(flightEventId).update({
         'currentRescheduleActionId': actionRef.id,
         'originalDate': Timestamp.fromDate(flight.scheduledDate),
+        'previousStatus': flight.status.name,
         'rescheduleReason': rescheduleReason,
         'status': FlightStatus.reschedulePendingCustomer.name,
       });
@@ -193,7 +207,7 @@ class BookingActionService {
         requestedTimeSlot: requestedTimeSlot,
         rescheduleReason: rescheduleReason,
         rescheduleCount: previousReschedules.docs.length + 1,
-        isWithinRescheduleLimit: previousReschedules.docs.length < 1,
+        isWithinRescheduleLimit: previousReschedules.docs.length < _maxRescheduleCount,
       );
 
       final action = BookingAction(
@@ -209,6 +223,7 @@ class BookingActionService {
         originalFlightDate: requestedNewDate,
         hoursBeforeFlight: hoursBeforeFlight,
         isValidByBusinessRules: isValid,
+        previousStatus: flight.status,
         rescheduleData: rescheduleData,
       );
 
@@ -217,6 +232,7 @@ class BookingActionService {
       await _firestore.collection('flight_events').doc(flightEventId).update({
         'currentRescheduleActionId': actionRef.id,
         'originalDate': Timestamp.fromDate(flight.scheduledDate),
+        'previousStatus': flight.status.name,
         'rescheduleReason': rescheduleReason,
         'status': FlightStatus.reschedulePendingCustomer.name,
       });
@@ -599,23 +615,43 @@ class BookingActionService {
         throw Exception('Action is not pending admin review');
       }
 
-      await _firestore.collection(_collectionName).doc(actionId).update({
+      if (action.actionType != BookingActionType.reschedule) {
+        throw Exception('This action is not a reschedule request');
+      }
+
+      final flightDoc = await _firestore
+          .collection('flight_events')
+          .doc(action.flightEventId)
+          .get();
+
+      final previousStatus = action.previousStatus ??
+          (flightDoc.exists ? FlightEventModel.fromFirestore(flightDoc).previousStatus : null);
+      final restoredStatus = previousStatus ?? FlightStatus.readyForFlight;
+
+      final batch = _firestore.batch();
+      final actionRef = _firestore.collection(_collectionName).doc(actionId);
+      final flightRef = _firestore
+          .collection('flight_events')
+          .doc(action.flightEventId);
+
+      batch.update(actionRef, {
         'status': 'rejected',
         'adminRejectedAt': Timestamp.now(),
         'adminRejectedBy': adminId,
         'adminRejectionReason': rejectionReason,
+        'previousStatus': FieldValue.delete(),
         'lastModifiedAt': Timestamp.now(),
       });
 
-      await _firestore
-          .collection('flight_events')
-          .doc(action.flightEventId)
-          .update({
-            'currentRescheduleActionId': FieldValue.delete(),
-            'rescheduleReason': FieldValue.delete(),
-            'status': FlightStatus.readyForFlight.name,
-            'updatedAt': FieldValue.serverTimestamp(),
-          });
+      batch.update(flightRef, {
+        'currentRescheduleActionId': FieldValue.delete(),
+        'previousStatus': FieldValue.delete(),
+        'rescheduleReason': FieldValue.delete(),
+        'status': restoredStatus.name,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+      await batch.commit();
     } catch (e) {
       throw Exception('Failed to reject reschedule: $e');
     }

@@ -238,6 +238,7 @@ class FlightEventService {
       await _firestore.collection('flight_events').doc(eventId).update({
         if (originalDate != null)
           'originalDate': Timestamp.fromDate(originalDate),
+        'previousStatus': existing?.status.name,
         'rescheduleReason': reason,
         'status': FlightStatus.reschedulePendingCustomer.name,
         'updatedAt': FieldValue.serverTimestamp(),
@@ -374,6 +375,9 @@ class FlightEventService {
         'timeRange': newTimeRange,
         'assignedPilotId': null,
         'assignedEquipmentIds': [],
+        'currentRescheduleActionId': FieldValue.delete(),
+        'previousStatus': FieldValue.delete(),
+        'rescheduleReason': FieldValue.delete(),
         'status': FlightStatus.weatherCheck.name,
         'updatedAt': FieldValue.serverTimestamp(),
       });

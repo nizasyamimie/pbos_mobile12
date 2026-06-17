@@ -182,7 +182,7 @@ class BookingService {
         );
       });
 
-      // ── NEW: notify customer ───────────────────────────────
+      // notify customer 
       await _notifications.onBookingApproved(
         bookingId: bookingId,
         customerId: booking.userId,
@@ -236,7 +236,7 @@ class BookingService {
     }
   }
 
-  // ── NEW: Customer self-service after rejection ─────────────
+ 
 
   /// Customer re-uploads a new payment proof on a rejected booking.
   /// Resets status to pending_approval and notifies admins.

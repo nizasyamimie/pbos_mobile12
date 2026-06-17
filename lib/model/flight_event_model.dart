@@ -29,6 +29,7 @@ class FlightEventModel {
   final SafetyStatus? safetyStatus;
   final Map<String, bool>? safetyChecks;
   final FlightStatus status;
+  final FlightStatus? previousStatus;
   final String? rescheduleReason;
 
   /// The original date BEFORE the admin rescheduled.
@@ -60,6 +61,7 @@ class FlightEventModel {
     this.safetyStatus,
     this.safetyChecks,
     this.status = FlightStatus.pending,
+    this.previousStatus,
     this.rescheduleReason,
     this.originalDate,
     this.cancelReason,
@@ -97,6 +99,7 @@ class FlightEventModel {
       'safetyStatus': safetyStatus?.name,
       'safetyChecks': safetyChecks,
       'status': status.name,
+      'previousStatus': previousStatus?.name,
       'rescheduleReason': rescheduleReason,
       'originalDate': originalDate != null
           ? Timestamp.fromDate(originalDate!)
@@ -126,6 +129,14 @@ class FlightEventModel {
       status = FlightStatus.values.firstWhere(
         (e) => e.name == data['status'],
         orElse: () => FlightStatus.pending,
+      );
+    }
+
+    FlightStatus? previousStatus;
+    if (data['previousStatus'] != null) {
+      previousStatus = FlightStatus.values.firstWhere(
+        (e) => e.name == data['previousStatus'],
+        orElse: () => FlightStatus.readyForFlight,
       );
     }
 
@@ -160,6 +171,7 @@ class FlightEventModel {
           ? Map<String, bool>.from(data['safetyChecks'])
           : null,
       status: status,
+      previousStatus: previousStatus,
       rescheduleReason: data['rescheduleReason'] as String?,
       originalDate: originalDate,
       cancelReason: data['cancelReason'] as String?,
@@ -188,6 +200,7 @@ class FlightEventModel {
     SafetyStatus? safetyStatus,
     Map<String, bool>? safetyChecks,
     FlightStatus? status,
+    FlightStatus? previousStatus,
     String? rescheduleReason,
     DateTime? originalDate,
     String? cancelReason,
@@ -215,6 +228,7 @@ class FlightEventModel {
       safetyStatus: safetyStatus ?? this.safetyStatus,
       safetyChecks: safetyChecks ?? this.safetyChecks,
       status: status ?? this.status,
+      previousStatus: previousStatus ?? this.previousStatus,
       rescheduleReason: rescheduleReason ?? this.rescheduleReason,
       originalDate: originalDate ?? this.originalDate,
       cancelReason: cancelReason ?? this.cancelReason,

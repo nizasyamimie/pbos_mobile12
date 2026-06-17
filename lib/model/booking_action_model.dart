@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'flight_event_model.dart';
 
 enum BookingActionType { reschedule, cancel }
 
@@ -70,6 +71,7 @@ class BookingAction {
 
   // Reschedule data (conditional)
   final RescheduleData? rescheduleData;
+  final FlightStatus? previousStatus;
 
   // Cancellation data (conditional)
   final CancellationData? cancellationData;
@@ -89,6 +91,7 @@ class BookingAction {
     required this.hoursBeforeFlight,
     required this.isValidByBusinessRules,
     this.rescheduleData,
+    this.previousStatus,
     this.cancellationData,
   });
 
@@ -114,6 +117,7 @@ class BookingAction {
       'hoursBeforeFlight': hoursBeforeFlight,
       'isValidByBusinessRules': isValidByBusinessRules,
       'rescheduleData': rescheduleData?.toJson(),
+      'previousStatus': previousStatus?.name,
       'cancellationData': cancellationData?.toJson(),
     };
   }
@@ -160,6 +164,12 @@ class BookingAction {
       rescheduleData: data['rescheduleData'] != null
           ? RescheduleData.fromJson(
               Map<String, dynamic>.from(data['rescheduleData'] as Map),
+            )
+          : null,
+      previousStatus: data['previousStatus'] != null
+          ? FlightStatus.values.firstWhere(
+              (e) => e.name == data['previousStatus'],
+              orElse: () => FlightStatus.pending,
             )
           : null,
       cancellationData: cancellationData,
