@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart'; // Flutter framework, provides tool to builds the app
 import 'package:firebase_core/firebase_core.dart'; //connector  to firebase
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'firebase_options.dart'; // file that tells which firebase file we connect to
 import 'pages/login.dart';
 import 'pages/signup.dart';
@@ -12,6 +13,8 @@ import 'services/route_service.dart';
 void main() async { //entry point of the app, async allow to use "await" 
   WidgetsFlutterBinding.ensureInitialized(); //connect dart to Android/iOS
   print('🚀 App starting...');
+
+  await dotenv.load(fileName: ".env");
   
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
